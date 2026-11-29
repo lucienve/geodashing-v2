@@ -56,8 +56,8 @@ GOOGLE_MAPS_API_KEY = "AIzaSy..."
 
 [gemini]
 GEMINI_API_KEY = "AIzaSy..."
-GEMINI_MODEL = "gemini-4-argon"
-GEMINI_THINKING_LEVEL = "medium"
+GEMINI_MODEL = "gemini-4-hydrogen"
+GEMINI_THINKING_LEVEL = "high"
 GEMINI_PROJECT_ID = "your-gcp-project-id"
 ```
 
@@ -272,7 +272,7 @@ game statistics.
    - Injects few-shot historical templates from `data/summary_examples/` as chat
      history.
    - Dispatches the structured dataset and uploaded image components to
-     `gemini-4-argon` with configurable thinking level reasoning
+     `gemini-4-hydrogen` with configurable thinking level reasoning
      (`GEMINI_THINKING_LEVEL`).
 5. **Output Export**: Saves a plain-text prompt dump to `game_<id>_input.txt`
    and the final sanitized HTML fragment to `game_<id>_output.html`.

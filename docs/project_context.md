@@ -2866,3 +2866,23 @@ geographic games where they are tasked with reaching randomly generated
   for full, omitted, and blank `GEMINI_EVAL_MODEL` cases, and documented the
   requirements in
   [`docs/gemini_model_evaluation.md`](gemini_model_evaluation.md).
+
+### 103. Gemini 4 Hydrogen (High Thinking) Evaluation and Default Adoption
+
+- Evaluated Google GenAI's `gemini-4-hydrogen` model at `thinking_level="high"`
+  on the end-to-end benchmark evaluation suite
+  ([`backend/tests/test_summary_evaluation.py`](../backend/tests/test_summary_evaluation.py))
+  across 4 historical game datasets
+  ([summary_examples](../data/summary_examples/)), judged by `gemini-4-carbon`
+  (`thinking_level="medium"`).
+- Confirmed 100% test pass rate (4 passed in 450.99s) with zero Tier 1
+  deterministic HTML violations and strong Tier 2 rubric scores: `5/5` across
+  Tone, Accuracy, and Narrative Quality on `game_1`, `game_4`, and `game_5`, and
+  `5/5` Tone, `4/5` Accuracy, and `4/5` Narrative Quality on `game_2`.
+- Updated default model and thinking level configuration to `gemini-4-hydrogen`
+  and `"high"` across
+  [`backend/config.ini.example`](../backend/config.ini.example),
+  [`backend/scripts/generate_summary.py`](../backend/scripts/generate_summary.py),
+  [`backend/tests/test_generate_summary.py`](../backend/tests/test_generate_summary.py),
+  [`docs/admin_guide.md`](admin_guide.md), and
+  [`docs/gemini_model_evaluation.md`](gemini_model_evaluation.md).

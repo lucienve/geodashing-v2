@@ -277,13 +277,13 @@ def test_generate_summary(mock_load_chat: unittest.mock.MagicMock,
             "type": "user_input",
             "content": prompt_items
         }],
-        generation_config={"thinking_level": "medium"})
+        generation_config={"thinking_level": "high"})
 
     mock_client.interactions.create.reset_mock()
     mock_load_chat.return_value = []
     ai_config_custom: dict[str, str | None] = {
         "model_name": "m1",
-        "thinking_level": "HIGH"
+        "thinking_level": "MEDIUM"
     }
     backend.scripts.generate_summary.generate_summary(mock_client,
                                                       ai_config_custom,
@@ -296,7 +296,7 @@ def test_generate_summary(mock_load_chat: unittest.mock.MagicMock,
             "type": "user_input",
             "content": prompt_items
         }],
-        generation_config={"thinking_level": "high"})
+        generation_config={"thinking_level": "medium"})
 
 
 @unittest.mock.patch("backend.scripts.generate_summary.os.path.exists",
@@ -306,7 +306,7 @@ def test_generate_summary(mock_load_chat: unittest.mock.MagicMock,
                      read_data="""
 [gemini]
 GEMINI_API_KEY = "test-key"
-GEMINI_MODEL = "gemini-4-argon"
+GEMINI_MODEL = "gemini-4-hydrogen"
 GEMINI_THINKING_LEVEL = "HIGH"
 GEMINI_EVAL_MODEL = "gemini-4-carbon"
 GEMINI_PROJECT_ID = "test-proj"
@@ -321,7 +321,7 @@ def test_configure_environment_full(
     ai_config = backend.scripts.generate_summary.configure_environment(
         "/fake/config.ini")
 
-    assert ai_config["model_name"] == "gemini-4-argon"
+    assert ai_config["model_name"] == "gemini-4-hydrogen"
     assert ai_config["project_id"] == "test-proj"
     assert ai_config["thinking_level"] == "high"
     assert ai_config["eval_model"] == "gemini-4-carbon"
@@ -334,7 +334,7 @@ def test_configure_environment_full(
                      read_data="""
 [gemini]
 GEMINI_API_KEY = "test-key"
-GEMINI_MODEL = "gemini-4-argon"
+GEMINI_MODEL = "gemini-4-hydrogen"
 """)
 def test_configure_environment_without_eval_model(
         _mock_open: unittest.mock.MagicMock,
@@ -344,7 +344,8 @@ def test_configure_environment_without_eval_model(
     ai_config = backend.scripts.generate_summary.configure_environment(
         "/fake/config.ini")
 
-    assert ai_config["model_name"] == "gemini-4-argon"
+    assert ai_config["model_name"] == "gemini-4-hydrogen"
+    assert ai_config["thinking_level"] == "high"
     assert ai_config["eval_model"] is None
 
 
@@ -355,7 +356,7 @@ def test_configure_environment_without_eval_model(
                      read_data="""
 [gemini]
 GEMINI_API_KEY = "test-key"
-GEMINI_MODEL = "gemini-4-argon"
+GEMINI_MODEL = "gemini-4-hydrogen"
 GEMINI_EVAL_MODEL = "   "
 """)
 def test_configure_environment_blank_eval_model(
@@ -366,7 +367,8 @@ def test_configure_environment_blank_eval_model(
     ai_config = backend.scripts.generate_summary.configure_environment(
         "/fake/config.ini")
 
-    assert ai_config["model_name"] == "gemini-4-argon"
+    assert ai_config["model_name"] == "gemini-4-hydrogen"
+    assert ai_config["thinking_level"] == "high"
     assert ai_config["eval_model"] is None
 
 

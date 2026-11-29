@@ -44,9 +44,9 @@ section:
 [gemini]
 GEMINI_API_KEY = "your-api-key"
 ; The candidate model being validated
-GEMINI_MODEL = "gemini-4-argon"
+GEMINI_MODEL = "gemini-4-hydrogen"
 ; Configurable thinking level for candidate generation (low/medium/high)
-GEMINI_THINKING_LEVEL = "medium"
+GEMINI_THINKING_LEVEL = "high"
 ; For project-level quota billing
 GEMINI_PROJECT_ID = "your-gcp-project-id"
 ; Required judge model for the evaluation suite

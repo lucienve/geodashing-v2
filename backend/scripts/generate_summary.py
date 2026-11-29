@@ -83,7 +83,7 @@ def configure_environment(config_path: str) -> dict[str, str | None]:
 
     model_name = None
     project_id = None
-    thinking_level = "medium"
+    thinking_level = "high"
     eval_model: str | None = None
     api_key = None
 
@@ -433,7 +433,7 @@ def generate_summary(client: google.genai.Client,
     steps: list[InteractionStep] = load_chat_history(examples_dir)
     steps.append({"type": "user_input", "content": prompt})
 
-    thinking_level = (ai_config.get('thinking_level') or 'medium').lower()
+    thinking_level = (ai_config.get('thinking_level') or 'high').lower()
 
     interaction = client.interactions.create(
         model=model_name,

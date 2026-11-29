@@ -20,9 +20,9 @@ GOOGLE_MAPS_API_KEY = "AIzaSy..."
 
 [gemini]
 GEMINI_API_KEY = "AIzaSy..."
-GEMINI_MODEL = "gemini-4-argon"
+GEMINI_MODEL = "gemini-4-hydrogen"
 GEMINI_EVAL_MODEL = "gemini-4-carbon"
-GEMINI_THINKING_LEVEL = "medium"
+GEMINI_THINKING_LEVEL = "high"
 GEMINI_PROJECT_ID = "your-gcp-project-id"
 
 [reroll]
