@@ -2841,3 +2841,28 @@ geographic games where they are tasked with reaching randomly generated
   - Validated qualitative summary generation through the 4-game live benchmark
     evaluation suite in
     [`backend/tests/test_summary_evaluation.py`](../backend/tests/test_summary_evaluation.py).
+
+### 102. Config-Driven Gemini 4 Carbon Evaluation Judge
+
+- Removed hardcoded `"gemini-4-argon"` judge fallbacks from
+  [`configure_environment()`](../backend/scripts/generate_summary.py) and
+  [`test_evaluate_benchmark_summary()`](../backend/tests/test_summary_evaluation.py)
+  so the LLM-as-a-Judge model is strictly controlled via `GEMINI_EVAL_MODEL` in
+  `backend/config.ini`.
+- Preserved production compatibility by returning `eval_model = None` when
+  `GEMINI_EVAL_MODEL` is omitted or whitespace-only in
+  [`configure_environment()`](../backend/scripts/generate_summary.py), while
+  failing fast in
+  [`test_summary_evaluation.py`](../backend/tests/test_summary_evaluation.py)
+  before GenAI client initialization if `GEMINI_EVAL_MODEL` is missing.
+- Decoupled the judge's `thinking_level` (`"medium"`) from candidate
+  `GEMINI_THINKING_LEVEL` in
+  [`test_summary_evaluation.py`](../backend/tests/test_summary_evaluation.py)
+  and logged the candidate's configured `thinking_level` in evaluation reports.
+- Configured `GEMINI_EVAL_MODEL = "gemini-4-carbon"` in
+  [`backend/config.ini.example`](../backend/config.ini.example), updated unit
+  tests in
+  [`backend/tests/test_generate_summary.py`](../backend/tests/test_generate_summary.py)
+  for full, omitted, and blank `GEMINI_EVAL_MODEL` cases, and documented the
+  requirements in
+  [`docs/gemini_model_evaluation.md`](gemini_model_evaluation.md).

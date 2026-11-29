@@ -308,7 +308,7 @@ def test_generate_summary(mock_load_chat: unittest.mock.MagicMock,
 GEMINI_API_KEY = "test-key"
 GEMINI_MODEL = "gemini-4-argon"
 GEMINI_THINKING_LEVEL = "HIGH"
-GEMINI_EVAL_MODEL = "gemini-3.8-flash"
+GEMINI_EVAL_MODEL = "gemini-4-carbon"
 GEMINI_PROJECT_ID = "test-proj"
 [mail]
 GOOGLE_APPLICATION_CREDENTIALS = "/path/to/creds.json"
@@ -324,7 +324,50 @@ def test_configure_environment_full(
     assert ai_config["model_name"] == "gemini-4-argon"
     assert ai_config["project_id"] == "test-proj"
     assert ai_config["thinking_level"] == "high"
-    assert ai_config["eval_model"] == "gemini-3.8-flash"
+    assert ai_config["eval_model"] == "gemini-4-carbon"
+
+
+@unittest.mock.patch("backend.scripts.generate_summary.os.path.exists",
+                     autospec=True)
+@unittest.mock.patch("builtins.open",
+                     new_callable=unittest.mock.mock_open,
+                     read_data="""
+[gemini]
+GEMINI_API_KEY = "test-key"
+GEMINI_MODEL = "gemini-4-argon"
+""")
+def test_configure_environment_without_eval_model(
+        _mock_open: unittest.mock.MagicMock,
+        mock_exists: unittest.mock.MagicMock) -> None:
+    """Verify configure_environment returns eval_model=None when omitted."""
+    mock_exists.return_value = True
+    ai_config = backend.scripts.generate_summary.configure_environment(
+        "/fake/config.ini")
+
+    assert ai_config["model_name"] == "gemini-4-argon"
+    assert ai_config["eval_model"] is None
+
+
+@unittest.mock.patch("backend.scripts.generate_summary.os.path.exists",
+                     autospec=True)
+@unittest.mock.patch("builtins.open",
+                     new_callable=unittest.mock.mock_open,
+                     read_data="""
+[gemini]
+GEMINI_API_KEY = "test-key"
+GEMINI_MODEL = "gemini-4-argon"
+GEMINI_EVAL_MODEL = "   "
+""")
+def test_configure_environment_blank_eval_model(
+        _mock_open: unittest.mock.MagicMock,
+        mock_exists: unittest.mock.MagicMock) -> None:
+    """Verify configure_environment returns eval_model=None when blank."""
+    mock_exists.return_value = True
+    ai_config = backend.scripts.generate_summary.configure_environment(
+        "/fake/config.ini")
+
+    assert ai_config["model_name"] == "gemini-4-argon"
+    assert ai_config["eval_model"] is None
 
 
 @unittest.mock.patch("backend.scripts.generate_summary.os.path.exists",

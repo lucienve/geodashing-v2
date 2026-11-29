@@ -360,8 +360,12 @@ def test_evaluate_benchmark_summary(prefix: str) -> None:
 
     ai_config = backend.scripts.generate_summary.configure_environment(
         os.path.join(c_dir, '../config.ini'))
+    judge_model = ai_config.get("eval_model")
+    if not judge_model:
+        raise ValueError(
+            "GEMINI_EVAL_MODEL must be explicitly defined under the "
+            "[gemini] section of config.ini.")
     client = backend.scripts.generate_summary.get_gemini_client(ai_config)
-    judge_model = ai_config.get("eval_model") or "gemini-4-argon"
 
     raw_input_text = _load_benchmark_input(exs_d, prefix)
     parsed = parse_benchmark_input(raw_input_text)
@@ -388,16 +392,13 @@ def test_evaluate_benchmark_summary(prefix: str) -> None:
                                  "\n".join(html_errors))
 
         # Tier 2: Qualitative Evaluation (LLM-as-a-Judge)
-        eval_result = evaluate_summary_quality(
-            client,
-            judge_model,
-            raw_input_text,
-            generated_html,
-            thinking_level=ai_config.get('thinking_level') or "medium")
+        eval_result = evaluate_summary_quality(client, judge_model,
+                                               raw_input_text, generated_html)
 
         # Print detailed diagnostic report
         print(f"\n--- Evaluation Report for {prefix} ---")
-        print(f"Candidate Model: {ai_config.get('model_name')}")
+        print(f"Candidate Model: {ai_config.get('model_name')} "
+              f"(thinking_level={ai_config.get('thinking_level')})")
         print(f"Judge Model: {judge_model}")
         print(f"Scores -> Tone: {eval_result.tone_score}/5 | "
               f"Accuracy: {eval_result.accuracy_score}/5 | "

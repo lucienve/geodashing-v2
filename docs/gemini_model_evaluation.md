@@ -43,10 +43,14 @@ section:
 ```ini
 [gemini]
 GEMINI_API_KEY = "your-api-key"
-GEMINI_MODEL = "gemini-4-argon"  # The candidate model being validated
-GEMINI_THINKING_LEVEL = "medium"   # Configurable thinking level (low/medium/high)
-GEMINI_PROJECT_ID = "your-gcp-project-id"  # For project-level quota billing
-GEMINI_EVAL_MODEL = "gemini-4-argon"  # The locked judge model (optional)
+; The candidate model being validated
+GEMINI_MODEL = "gemini-4-argon"
+; Configurable thinking level for candidate generation (low/medium/high)
+GEMINI_THINKING_LEVEL = "medium"
+; For project-level quota billing
+GEMINI_PROJECT_ID = "your-gcp-project-id"
+; Required judge model for the evaluation suite
+GEMINI_EVAL_MODEL = "gemini-4-carbon"
 ```
 
 Alternatively, you can export `GEMINI_API_KEY` and
@@ -93,9 +97,12 @@ following project rules:
 
 ### Tier 2: LLM-as-a-Judge
 
-A separate judge model (defined by `GEMINI_EVAL_MODEL` or falling back to
-`gemini-4-argon`) evaluates the generated summary against the raw input text.
-The judge returns a structured JSON object scoring three criteria from 1 to 5:
+A separate judge model (configured via `GEMINI_EVAL_MODEL` in
+[config.ini](../backend/config.ini), which is required when running the
+evaluation suite) evaluates the generated summary against the raw input text at
+`thinking_level="medium"`, independently of the candidate's
+`GEMINI_THINKING_LEVEL`. The judge returns a structured JSON object scoring
+three criteria from 1 to 5:
 
 - **Tone:** Observational, enthusiastic, and community-focused.
 - **Accuracy:** Matches input score rankings and winner claims exactly.

@@ -84,7 +84,7 @@ def configure_environment(config_path: str) -> dict[str, str | None]:
     model_name = None
     project_id = None
     thinking_level = "medium"
-    eval_model = "gemini-4-argon"
+    eval_model: str | None = None
     api_key = None
 
     # Support loading API key, model, project ID, and thinking level from config.ini
@@ -103,8 +103,8 @@ def configure_environment(config_path: str) -> dict[str, str | None]:
         if raw_thinking and raw_thinking.strip('"\''):
             thinking_level = raw_thinking.strip('"\'').lower()
         raw_eval_model = config['gemini'].get('GEMINI_EVAL_MODEL')
-        if raw_eval_model and raw_eval_model.strip('"\''):
-            eval_model = raw_eval_model.strip('"\'')
+        if raw_eval_model and raw_eval_model.strip('"\'').strip():
+            eval_model = raw_eval_model.strip('"\'').strip()
 
     if not model_name:
         raise ValueError(
