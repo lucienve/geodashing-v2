@@ -220,6 +220,9 @@ window.API = {
   logout: async function () {
     try {
       this.resetUserTagsCache();
+      if (typeof window !== 'undefined') {
+        window.currentUser = null;
+      }
       const res = await fetch('api/auth.php?action=logout', {
         method: 'POST',
         headers: this.getHeaders(),
@@ -731,6 +734,80 @@ window.API = {
         method: 'POST',
         headers: headers,
         body: JSON.stringify({ subscribe: Boolean(subscribe) }),
+      });
+      return await res.json();
+    } catch (e) {
+      console.error(e);
+      return { status: 'error', message: 'Network communication error.' };
+    }
+  },
+
+  /**
+   * Adds a positive reaction to a peer's dashpoint visit log.
+   * @param {number} visitId Target visit ID.
+   * @param {string} reactionType Reaction type identifier.
+   * @returns {Promise<Object>} API response containing updated reactions.
+   */
+  addReaction: async function (visitId, reactionType) {
+    try {
+      const headers = Object.assign({}, this.getHeaders(), {
+        'Content-Type': 'application/json',
+      });
+      const res = await fetch('api/reactions.php', {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({
+          visit_id: Number(visitId),
+          reaction_type: String(reactionType),
+        }),
+      });
+      return await res.json();
+    } catch (e) {
+      console.error(e);
+      return { status: 'error', message: 'Network communication error.' };
+    }
+  },
+
+  /**
+   * Removes the authenticated player's reaction from a dashpoint visit log.
+   * @param {number} visitId Target visit ID.
+   * @param {string} reactionType Reaction type identifier.
+   * @returns {Promise<Object>} API response containing updated reactions.
+   */
+  removeReaction: async function (visitId, reactionType) {
+    try {
+      const headers = Object.assign({}, this.getHeaders(), {
+        'Content-Type': 'application/json',
+      });
+      const res = await fetch('api/reactions.php', {
+        method: 'DELETE',
+        headers: headers,
+        body: JSON.stringify({
+          visit_id: Number(visitId),
+          reaction_type: String(reactionType),
+        }),
+      });
+      return await res.json();
+    } catch (e) {
+      console.error(e);
+      return { status: 'error', message: 'Network communication error.' };
+    }
+  },
+
+  /**
+   * Updates whether other players may add reactions to the player's own logs.
+   * @param {boolean} allowReactions True to allow reactions, false to hide them.
+   * @returns {Promise<Object>} API response status and updated preference.
+   */
+  setReactionPreference: async function (allowReactions) {
+    try {
+      const headers = Object.assign({}, this.getHeaders(), {
+        'Content-Type': 'application/json',
+      });
+      const res = await fetch('api/reaction_preference.php', {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({ allow_reactions: Boolean(allowReactions) }),
       });
       return await res.json();
     } catch (e) {

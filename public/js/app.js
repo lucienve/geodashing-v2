@@ -1076,7 +1076,7 @@ function initAuthState() {
   };
 
   // Execute the auth loop mapping the initial load.
-  window.updateAuthState();
+  window.authReadyPromise = window.updateAuthState();
 }
 
 document.addEventListener('DOMContentLoaded', () => {

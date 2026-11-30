@@ -2926,3 +2926,60 @@ geographic games where they are tasked with reaching randomly generated
     [`backend/tests/ExportServiceTest.php`](../backend/tests/ExportServiceTest.php),
     [`backend/tests/GpxSchemaTest.php`](../backend/tests/GpxSchemaTest.php), and
     [`e2e/export.spec.js`](../e2e/export.spec.js).
+
+### 105. Positive Log Reactions (v1) & Post-Login Redirect (#69)
+
+- **Database Schema & E2E Parity**:
+  - Extended [`schema.sql`](../schema.sql) with
+    `users.allow_reactions BOOLEAN NOT NULL DEFAULT TRUE` and
+    `visit_reactions (visit_id, user_id, reaction_type, created_at)` using
+    composite primary key `(visit_id, user_id, reaction_type)` and cascading
+    foreign keys.
+  - Synchronized [`e2e/setup-test-db.sh`](../e2e/setup-test-db.sh) with
+    `allow_reactions` and a baseline peer reaction (`NewUser` reacting `trek` on
+    `TestUser`'s visit `id=1` on `GD000-AAAA`).
+- **Backend Services, Endpoints & Visit Emails**:
+  - Implemented [`ReactionService.php`](../backend/services/ReactionService.php)
+    supporting 5 positive reaction types (`like`, `photo`, `story`, `trek`,
+    `funny`), batch hydration (`getReactionsForVisits`), peer-only enforcement,
+    opt-out enforcement (`403` when author disabled reactions), and idempotent
+    add/remove/preference updates (preserving hidden reaction rows on opt-out).
+  - Created CSRF- and verified-session-protected REST endpoints
+    [`public/api/reactions.php`](../public/api/reactions.php) (`POST`/`DELETE`)
+    and
+    [`public/api/reaction_preference.php`](../public/api/reaction_preference.php)
+    (`POST`).
+  - Integrated batch reaction hydration into
+    [`DashpointService.php`](../backend/services/DashpointService.php),
+    owner-only `allow_reactions` exposure into
+    [`ProfileService.php`](../backend/services/ProfileService.php), and a
+    conditional `React to this log on Geodashing.org →` footer link into
+    [`MailerTrait.php`](../backend/services/MailerTrait.php),
+    [`ReportService.php`](../backend/services/ReportService.php), and
+    [`EditService.php`](../backend/services/EditService.php) (omitted when the
+    author opted out).
+  - Added [`ReactionServiceTest.php`](../backend/tests/ReactionServiceTest.php)
+    and updated
+    [`DashpointServiceTest.php`](../backend/tests/DashpointServiceTest.php),
+    [`ProfileServiceTest.php`](../backend/tests/ProfileServiceTest.php),
+    [`MailerTraitTest.php`](../backend/tests/MailerTraitTest.php), and
+    [`ReportServiceTest.php`](../backend/tests/ReportServiceTest.php).
+- **Frontend UI, Post-Login Redirect & E2E Coverage**:
+  - Added `addReaction`, `removeReaction`, and `setReactionPreference` in
+    [`public/js/api.js`](../public/js/api.js) and `window.authReadyPromise` boot
+    synchronization in [`public/js/app.js`](../public/js/app.js).
+  - Consolidated `#dashpoint` session polling into one
+    `API.checkSession(dp.game_id)` call and built the `.visit-reactions-bar` in
+    [`public/js/controllers.js`](../public/js/controllers.js) with race-safe
+    optimistic updates, native `popover="auto"` `+` picker and "Who reacted"
+    panels, `@media (hover: hover) and (pointer: fine)` CSS tooltips, and
+    `@supports (position-area: block-end)` progressive enhancement in
+    [`public/css/index.css`](../public/css/index.css).
+  - Implemented strict allowlist-validated `#login?redirect=...` return routing
+    for `Log in to react` and `LOGIN TO LOG VISIT`, plus the `Log Reactions`
+    toggle card on `#profile`.
+  - Added Playwright E2E coverage in
+    [`e2e/reactions.spec.js`](../e2e/reactions.spec.js) verifying logged-out
+    redirect round-trips, self-reaction prohibition, multi-reaction persistence,
+    mobile popover layout without horizontal overflow, and `#profile` opt-out
+    hiding/preservation.

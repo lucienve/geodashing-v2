@@ -8,6 +8,395 @@
 let activeIntervals = [];
 let activeRouteCleanups = [];
 
+const REACTION_TYPES = [
+  { type: 'like', emoji: '👍', label: 'Like' },
+  { type: 'photo', emoji: '📸', label: 'Great Photo' },
+  { type: 'story', emoji: '📖', label: 'Great Story' },
+  { type: 'trek', emoji: '🥾', label: 'Tough Trek' },
+  { type: 'funny', emoji: '😂', label: 'Funny' },
+];
+
+const REACTION_META_MAP = Object.fromEntries(
+  REACTION_TYPES.map((item) => [item.type, item]),
+);
+
+/**
+ * Validates that a post-login redirect target is a safe internal SPA hash route.
+ * @param {string|null} target Candidate redirect hash from URL parameters.
+ * @returns {boolean} True if target matches an allowlisted internal hash route.
+ */
+function isSafeInternalRedirect(target) {
+  return (
+    typeof target === 'string' &&
+    /^#(home|dashpoint|report|edit|profile|leaderboard|search|about|how-to|contact)(\?[A-Za-z0-9_=&.%+-]*)?$/.test(
+      target,
+    )
+  );
+}
+
+/**
+ * Normalizes a server reactions payload into canonical REACTION_TYPES order.
+ * @param {Array<Object>} rawReactions Raw reaction groups from API.
+ * @returns {Array<{type: string, count: number, users: Array<string>}>} Normalized groups.
+ */
+function normalizeReactionList(rawReactions) {
+  if (!Array.isArray(rawReactions)) return [];
+  const byType = new Map();
+  rawReactions.forEach((entry) => {
+    if (!entry || !REACTION_META_MAP[entry.type]) return;
+    const users = Array.isArray(entry.users)
+      ? entry.users.map((u) => String(u))
+      : [];
+    const count = Number(entry.count || users.length);
+    if (count > 0) {
+      byType.set(entry.type, { type: entry.type, count, users });
+    }
+  });
+
+  const ordered = [];
+  REACTION_TYPES.forEach((meta) => {
+    if (byType.has(meta.type)) {
+      ordered.push(byType.get(meta.type));
+    }
+  });
+  return ordered;
+}
+
+/**
+ * Checks whether a given user currently has a reaction of reactionType.
+ * @param {Array<Object>} reactions Current normalized reactions.
+ * @param {string} reactionType Target reaction key.
+ * @param {string} username Viewer username.
+ * @returns {boolean} True if username is in the reaction's users list.
+ */
+function hasUserReacted(reactions, reactionType, username) {
+  if (!username) return false;
+  const targetLower = username.toLowerCase();
+  const group = reactions.find((r) => r.type === reactionType);
+  return Boolean(
+    group && group.users.some((u) => u.toLowerCase() === targetLower),
+  );
+}
+
+/**
+ * Applies or reverts an optimistic reaction change in canonical order.
+ * @param {Array<Object>} reactions Current normalized reactions.
+ * @param {string} reactionType Reaction type key.
+ * @param {string} username Viewer username.
+ * @param {boolean} shouldAdd True to add viewer, false to remove viewer.
+ * @returns {Array<Object>} Next normalized reactions array.
+ */
+function applyOptimisticReaction(reactions, reactionType, username, shouldAdd) {
+  const byType = new Map(
+    reactions.map((r) => [
+      r.type,
+      { type: r.type, count: r.count, users: [...r.users] },
+    ]),
+  );
+  const existing = byType.get(reactionType) || {
+    type: reactionType,
+    count: 0,
+    users: [],
+  };
+  const targetLower = username.toLowerCase();
+
+  if (shouldAdd) {
+    if (!existing.users.some((u) => u.toLowerCase() === targetLower)) {
+      existing.users.push(username);
+      existing.count = existing.users.length;
+    }
+    byType.set(reactionType, existing);
+  } else {
+    existing.users = existing.users.filter(
+      (u) => u.toLowerCase() !== targetLower,
+    );
+    existing.count = existing.users.length;
+    if (existing.count > 0) {
+      byType.set(reactionType, existing);
+    } else {
+      byType.delete(reactionType);
+    }
+  }
+
+  return normalizeReactionList(Array.from(byType.values()));
+}
+
+/**
+ * Mounts the positive reactions bar and popovers onto a visit card element.
+ * @param {HTMLElement} visitDiv Parent .visit-card DOM node.
+ * @param {Object} visit Visit payload from dashpoint API.
+ * @param {string} dpId Current dashpoint ID.
+ * @param {Object} viewerState Resolved session viewer state.
+ * @param {Set<string>} inFlightKeys Active `${visitId}:${type}` mutation keys.
+ * @param {Map<number, number>} inFlightCountByVisit Active mutation counts per visit.
+ */
+function mountVisitReactionsBar(
+  visitDiv,
+  visit,
+  dpId,
+  viewerState,
+  inFlightKeys,
+  inFlightCountByVisit,
+) {
+  const allowReactions = visit.allow_reactions !== false;
+  const visitId = Number(visit.visit_id);
+  if (!allowReactions || !visitId) return;
+
+  const authorName = String(visit.username || '');
+  const isOwnVisit =
+    viewerState.isLoggedIn &&
+    viewerState.viewerUsername.toLowerCase() === authorName.toLowerCase();
+  const canReact = viewerState.isVerified && !isOwnVisit;
+  let currentReactions = normalizeReactionList(visit.reactions);
+
+  if (isOwnVisit && currentReactions.length === 0) return;
+
+  const bar = document.createElement('div');
+  bar.className = 'visit-reactions-bar';
+  bar.dataset.visitId = String(visitId);
+
+  const pillsList = document.createElement('div');
+  pillsList.className = 'reaction-pills-list';
+  bar.appendChild(pillsList);
+
+  const pickerId = `reaction-picker-${visitId}`;
+  const whoId = `reaction-who-${visitId}`;
+  let pickerEl = null;
+
+  if (canReact) {
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'reaction-add-btn';
+    addBtn.setAttribute('popovertarget', pickerId);
+    addBtn.setAttribute('aria-label', `Add reaction to ${authorName}'s log`);
+    addBtn.textContent = '+ ☺';
+    bar.appendChild(addBtn);
+
+    pickerEl = document.createElement('div');
+    pickerEl.id = pickerId;
+    pickerEl.setAttribute('popover', 'auto');
+    pickerEl.className = 'reaction-popover reaction-picker-popover';
+
+    REACTION_TYPES.forEach((meta) => {
+      const itemBtn = document.createElement('button');
+      itemBtn.type = 'button';
+      itemBtn.className = 'reaction-picker-item';
+      itemBtn.dataset.reactionType = meta.type;
+      itemBtn.setAttribute('aria-label', meta.label);
+      itemBtn.setAttribute('aria-pressed', 'false');
+      itemBtn.textContent = meta.emoji;
+      itemBtn.addEventListener('click', () => {
+        toggleReaction(meta.type);
+        if (pickerEl && typeof pickerEl.hidePopover === 'function') {
+          try {
+            pickerEl.hidePopover();
+          } catch (_e) {
+            // Ignore if popover already dismissed.
+          }
+        }
+      });
+      pickerEl.appendChild(itemBtn);
+    });
+    bar.appendChild(pickerEl);
+  }
+
+  const whoBtn = document.createElement('button');
+  whoBtn.type = 'button';
+  whoBtn.className = 'reaction-who-btn d-none';
+  whoBtn.setAttribute('popovertarget', whoId);
+  whoBtn.setAttribute('aria-label', `See who reacted to ${authorName}'s log`);
+  whoBtn.textContent = '👥';
+  bar.appendChild(whoBtn);
+
+  const whoPopover = document.createElement('div');
+  whoPopover.id = whoId;
+  whoPopover.setAttribute('popover', 'auto');
+  whoPopover.className = 'reaction-popover reaction-who-popover';
+  bar.appendChild(whoPopover);
+
+  if (!viewerState.isLoggedIn) {
+    const loginLink = document.createElement('a');
+    loginLink.href = `#login?redirect=${encodeURIComponent('#dashpoint?id=' + dpId)}`;
+    loginLink.className = 'reaction-login-link';
+    loginLink.textContent = 'Log in to react';
+    bar.appendChild(loginLink);
+  } else if (!viewerState.isVerified && !isOwnVisit) {
+    const verifyLink = document.createElement('a');
+    verifyLink.href = '#login';
+    verifyLink.className = 'reaction-login-link';
+    verifyLink.textContent = 'Verify email to react';
+    bar.appendChild(verifyLink);
+  }
+
+  const feedbackEl = document.createElement('div');
+  feedbackEl.className = 'reaction-feedback';
+  feedbackEl.setAttribute('aria-live', 'polite');
+  bar.appendChild(feedbackEl);
+
+  let feedbackTimer = null;
+  const showFeedback = (message) => {
+    feedbackEl.textContent = message;
+    if (feedbackTimer) clearTimeout(feedbackTimer);
+    feedbackTimer = setTimeout(() => {
+      feedbackEl.textContent = '';
+    }, 4000);
+  };
+
+  const renderPillsAndPopovers = () => {
+    pillsList.innerHTML = '';
+
+    currentReactions.forEach((reaction) => {
+      const meta = REACTION_META_MAP[reaction.type];
+      if (!meta || reaction.count <= 0) return;
+
+      const wrap = document.createElement('span');
+      wrap.className = 'reaction-pill-wrap';
+
+      const tipId = `reaction-tip-${visitId}-${reaction.type}`;
+      const isMine =
+        canReact &&
+        hasUserReacted(
+          currentReactions,
+          reaction.type,
+          viewerState.viewerUsername,
+        );
+
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.setAttribute('aria-describedby', tipId);
+      pill.textContent = `${meta.emoji} ${reaction.count}`;
+
+      const countNoun = reaction.count === 1 ? 'reaction' : 'reactions';
+      if (canReact) {
+        pill.className = `reaction-pill${isMine ? ' is-reacted' : ''}`;
+        pill.setAttribute('aria-pressed', isMine ? 'true' : 'false');
+        pill.setAttribute(
+          'aria-label',
+          `${meta.label}, ${reaction.count} ${countNoun}. ${isMine ? 'Remove your reaction' : 'Add your reaction'}`,
+        );
+        pill.addEventListener('click', () => toggleReaction(reaction.type));
+      } else {
+        pill.className = 'reaction-pill is-readonly';
+        pill.setAttribute('popovertarget', whoId);
+        pill.setAttribute(
+          'aria-label',
+          `${meta.label}, ${reaction.count} ${countNoun} by ${reaction.users.join(', ')}`,
+        );
+      }
+
+      const tooltip = document.createElement('span');
+      tooltip.id = tipId;
+      tooltip.className = 'reaction-tooltip';
+      tooltip.setAttribute('role', 'tooltip');
+      tooltip.textContent = `${meta.label}: ${reaction.users.join(', ')}`;
+
+      wrap.appendChild(pill);
+      wrap.appendChild(tooltip);
+      pillsList.appendChild(wrap);
+    });
+
+    if (pickerEl) {
+      const pickerButtons = pickerEl.querySelectorAll('.reaction-picker-item');
+      pickerButtons.forEach((btn) => {
+        const type = btn.dataset.reactionType || '';
+        const active = hasUserReacted(
+          currentReactions,
+          type,
+          viewerState.viewerUsername,
+        );
+        btn.classList.toggle('is-reacted', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+
+    whoBtn.classList.toggle('d-none', currentReactions.length === 0);
+    if (currentReactions.length === 0) {
+      whoPopover.innerHTML = '';
+      if (typeof whoPopover.hidePopover === 'function') {
+        try {
+          whoPopover.hidePopover();
+        } catch (_e) {
+          // Ignore if already closed.
+        }
+      }
+    } else {
+      let whoHtml = '<div class="reaction-who-title">REACTIONS</div>';
+      currentReactions.forEach((reaction) => {
+        const meta = REACTION_META_MAP[reaction.type];
+        if (!meta) return;
+        const safeUsers = reaction.users
+          .map((u) => window.escapeHTML(u))
+          .join(', ');
+        whoHtml += `<div class="reaction-who-row"><span class="reaction-who-label">${meta.emoji} ${window.escapeHTML(meta.label)}:</span> <span class="reaction-who-users">${safeUsers}</span></div>`;
+      });
+      whoPopover.innerHTML = whoHtml;
+    }
+  };
+
+  /**
+   * Optimistically toggles a reaction and reconciles with the backend API.
+   * @param {string} reactionType Reaction type key.
+   */
+  async function toggleReaction(reactionType) {
+    if (!canReact) return;
+    const key = `${visitId}:${reactionType}`;
+    if (inFlightKeys.has(key)) return;
+
+    inFlightKeys.add(key);
+    inFlightCountByVisit.set(
+      visitId,
+      (inFlightCountByVisit.get(visitId) || 0) + 1,
+    );
+
+    const wasReacted = hasUserReacted(
+      currentReactions,
+      reactionType,
+      viewerState.viewerUsername,
+    );
+    currentReactions = applyOptimisticReaction(
+      currentReactions,
+      reactionType,
+      viewerState.viewerUsername,
+      !wasReacted,
+    );
+    renderPillsAndPopovers();
+
+    let res;
+    try {
+      res = wasReacted
+        ? await API.removeReaction(visitId, reactionType)
+        : await API.addReaction(visitId, reactionType);
+    } catch (_err) {
+      res = { status: 'error', message: 'Network communication error.' };
+    }
+
+    inFlightKeys.delete(key);
+    const remaining = Math.max(0, (inFlightCountByVisit.get(visitId) || 1) - 1);
+    inFlightCountByVisit.set(visitId, remaining);
+
+    if (res && res.status === 'success') {
+      if (remaining === 0 && Array.isArray(res.reactions)) {
+        currentReactions = normalizeReactionList(res.reactions);
+        renderPillsAndPopovers();
+      }
+    } else {
+      currentReactions = applyOptimisticReaction(
+        currentReactions,
+        reactionType,
+        viewerState.viewerUsername,
+        wasReacted,
+      );
+      renderPillsAndPopovers();
+      showFeedback(
+        (res && res.message) || 'Could not update reaction. Please try again.',
+      );
+    }
+  }
+
+  renderPillsAndPopovers();
+  visitDiv.appendChild(bar);
+}
+
 /**
  * Opens a glassmorphic modal to view the image, show EXIF details, and write a caption.
  * @param {string} imgSrc Source URL or Data/Object URL of the image.
@@ -226,6 +615,9 @@ document.addEventListener('routeLoaded', (e) => {
             window.__pendingMapFocus = { lat: dp.lat, lng: dp.lon, zoom: 10 };
           }
 
+          // Share one session check across all #dashpoint sections to avoid redundant API calls.
+          const sessionPromise = API.checkSession(dp.game_id);
+
           // Evaluate Ownership & Authentication dynamically wrapping the Primary Button State
           if (btnLog) {
             if (
@@ -236,7 +628,8 @@ document.addEventListener('routeLoaded', (e) => {
               // Hide actions representing the read-only state.
               btnLog.classList.add('d-none');
             } else {
-              API.checkSession().then((res) => {
+              sessionPromise.then((res) => {
+                if (window.location.hash !== `#dashpoint?id=${dpId}`) return;
                 if (res.status === 'success') {
                   // 1. Scan the Ledger for an exact Username match proving log ownership
                   const userOwnedVisit = dp.visits.find(
@@ -259,7 +652,7 @@ document.addEventListener('routeLoaded', (e) => {
                   btnLog.innerText = 'LOGIN TO LOG VISIT';
                   btnLog.classList.add('btn-login-prompt');
                   btnLog.addEventListener('click', () => {
-                    window.location.hash = `#login`;
+                    window.location.hash = `#login?redirect=${encodeURIComponent('#dashpoint?id=' + dp.id)}`;
                   });
                 }
               });
@@ -279,7 +672,8 @@ document.addEventListener('routeLoaded', (e) => {
           const reasonInput = document.getElementById('reroll-reason-input');
 
           if (rerollContainer) {
-            API.checkSession(dp.game_id).then((res) => {
+            sessionPromise.then((res) => {
+              if (window.location.hash !== `#dashpoint?id=${dpId}`) return;
               if (
                 res.status === 'success' &&
                 res.reroll_enabled &&
@@ -410,7 +804,8 @@ document.addEventListener('routeLoaded', (e) => {
             : [];
 
           if (tagContainer) {
-            API.checkSession(dp.game_id).then((res) => {
+            sessionPromise.then((res) => {
+              if (window.location.hash !== `#dashpoint?id=${dpId}`) return;
               if (res.status === 'success') {
                 tagContainer.classList.remove('d-none');
 
@@ -605,31 +1000,48 @@ document.addEventListener('routeLoaded', (e) => {
             });
           }
 
-          // Generate the beautiful HTML5 Ledgers directly from MySQL bounds
-          if (dp.visits.length === 0) {
-            visitsContainer.innerHTML = `<div class="visits-empty">ZERO VISITS. <br><br>Dashpoint is unvisited.</div>`;
-          } else {
-            visitsContainer.innerHTML = ''; // Purge "LOADING"
+          // Generate the beautiful HTML5 Ledgers directly from MySQL bounds once session state settles
+          sessionPromise.then((sessionRes) => {
+            if (window.location.hash !== `#dashpoint?id=${dpId}`) return;
 
-            dp.visits.forEach((visit, index) => {
-              // Extract standard timestamps cleanly for the CLI UI
-              const d = new Date(visit.reported_time);
-              const tStr = `${d.getFullYear()}.${(d.getMonth() + 1).toString().padStart(2, '0')}.${d.getDate().toString().padStart(2, '0')} @ ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+            const isLoggedIn = Boolean(
+              sessionRes && sessionRes.status === 'success',
+            );
+            const viewerState = {
+              isLoggedIn,
+              isVerified: isLoggedIn && Number(sessionRes.is_verified) === 1,
+              viewerUsername:
+                isLoggedIn && sessionRes.username
+                  ? String(sessionRes.username)
+                  : '',
+            };
+            const inFlightKeys = new Set();
+            const inFlightCountByVisit = new Map();
 
-              // Generate a DOM block to separate the rows.
-              const visitDiv = document.createElement('div');
-              visitDiv.className = 'visit-card';
+            if (dp.visits.length === 0) {
+              visitsContainer.innerHTML = `<div class="visits-empty">ZERO VISITS. <br><br>Dashpoint is unvisited.</div>`;
+            } else {
+              visitsContainer.innerHTML = ''; // Purge "LOADING"
 
-              const isAttempt =
-                Number(visit.is_attempt) === 1 || visit.is_attempt === true;
-              const userColorClass = isAttempt ? 'other' : 'owner';
-              const scoreLabel = isAttempt
-                ? 'ATTEMPT'
-                : `+${visit.score_awarded} PT`;
-              const scoreClass = isAttempt ? 'attempt' : 'claim';
-              const attemptHeaderClass = isAttempt ? ' is-attempt' : '';
+              dp.visits.forEach((visit, index) => {
+                // Extract standard timestamps cleanly for the CLI UI
+                const d = new Date(visit.reported_time);
+                const tStr = `${d.getFullYear()}.${(d.getMonth() + 1).toString().padStart(2, '0')}.${d.getDate().toString().padStart(2, '0')} @ ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
 
-              let html = `
+                // Generate a DOM block to separate the rows.
+                const visitDiv = document.createElement('div');
+                visitDiv.className = 'visit-card';
+
+                const isAttempt =
+                  Number(visit.is_attempt) === 1 || visit.is_attempt === true;
+                const userColorClass = isAttempt ? 'other' : 'owner';
+                const scoreLabel = isAttempt
+                  ? 'ATTEMPT'
+                  : `+${visit.score_awarded} PT`;
+                const scoreClass = isAttempt ? 'attempt' : 'claim';
+                const attemptHeaderClass = isAttempt ? ' is-attempt' : '';
+
+                let html = `
                                 <div class="visit-header${attemptHeaderClass}">
                                     <span class="visit-user ${userColorClass}">${index + 1}. ${window.escapeHTML(visit.username)}</span>
                                     <span class="visit-score-badge ${scoreClass}">${scoreLabel}</span>
@@ -637,102 +1049,112 @@ document.addEventListener('routeLoaded', (e) => {
                                 <div class="visit-meta-time">> LOG_TIME: ${tStr}</div>
                             `;
 
-              // Map the newly registered Spatial Temporal Edit constraint
-              if (visit.edited_at) {
-                const ed = new Date(visit.edited_at);
-                const edStr = `${ed.getFullYear()}.${(ed.getMonth() + 1).toString().padStart(2, '0')}.${ed.getDate().toString().padStart(2, '0')} @ ${ed.getHours().toString().padStart(2, '0')}:${ed.getMinutes().toString().padStart(2, '0')}`;
-                html += `<div class="visit-meta-edited">> EDITED_AT: ${edStr}</div>`;
-              }
+                // Map the newly registered Spatial Temporal Edit constraint
+                if (visit.edited_at) {
+                  const ed = new Date(visit.edited_at);
+                  const edStr = `${ed.getFullYear()}.${(ed.getMonth() + 1).toString().padStart(2, '0')}.${ed.getDate().toString().padStart(2, '0')} @ ${ed.getHours().toString().padStart(2, '0')}:${ed.getMinutes().toString().padStart(2, '0')}`;
+                  html += `<div class="visit-meta-edited">> EDITED_AT: ${edStr}</div>`;
+                }
 
-              // We always show the VIEW DETAILS toggler to display the reported coordinates and distance
-              html += `<button type="button" class="btn btn-secondary btn-toggle-details btn-toggle-details-full">VIEW DETAILS</button>`;
-              html += `<div class="visit-details-collapsible">`;
+                // We always show the VIEW DETAILS toggler to display the reported coordinates and distance
+                html += `<button type="button" class="btn btn-secondary btn-toggle-details btn-toggle-details-full">VIEW DETAILS</button>`;
+                html += `<div class="visit-details-collapsible">`;
 
-              if (
-                visit.reported_lat !== undefined &&
-                visit.reported_lon !== undefined &&
-                visit.distance_meters !== undefined
-              ) {
-                html += `<div class="visit-details-line">> REPORTED LOCATION: ${parseFloat(visit.reported_lat).toFixed(5)}, ${parseFloat(visit.reported_lon).toFixed(5)}</div>`;
-                html += `<div class="visit-details-line">> DISTANCE FROM DASHPOINT: ${visit.distance_meters}m</div>`;
-              }
+                if (
+                  visit.reported_lat !== undefined &&
+                  visit.reported_lon !== undefined &&
+                  visit.distance_meters !== undefined
+                ) {
+                  html += `<div class="visit-details-line">> REPORTED LOCATION: ${parseFloat(visit.reported_lat).toFixed(5)}, ${parseFloat(visit.reported_lon).toFixed(5)}</div>`;
+                  html += `<div class="visit-details-line">> DISTANCE FROM DASHPOINT: ${visit.distance_meters}m</div>`;
+                }
 
-              if (visit.notes && visit.notes.trim() !== '') {
-                html += `<p class="visit-notes-quote">"${window.escapeHTML(visit.notes)}"</p>`;
-              }
+                if (visit.notes && visit.notes.trim() !== '') {
+                  html += `<p class="visit-notes-quote">"${window.escapeHTML(visit.notes)}"</p>`;
+                }
 
-              if (visit.photos && visit.photos.length > 0) {
-                html += `<div class="visit-photos-grid">`;
-                visit.photos.forEach((photo) => {
-                  const encodedUrl = encodeURI(photo.url);
-                  const thumbUrl = encodeURI(photo.thumb_url);
-                  let imgHtml = `<img src="${thumbUrl}" class="log-photo visit-photo-img" data-dpid="${window.escapeHTML(dp.id)}" data-url="${encodedUrl}" loading="lazy">`;
+                if (visit.photos && visit.photos.length > 0) {
+                  html += `<div class="visit-photos-grid">`;
+                  visit.photos.forEach((photo) => {
+                    const encodedUrl = encodeURI(photo.url);
+                    const thumbUrl = encodeURI(photo.thumb_url);
+                    let imgHtml = `<img src="${thumbUrl}" class="log-photo visit-photo-img" data-dpid="${window.escapeHTML(dp.id)}" data-url="${encodedUrl}" loading="lazy">`;
 
-                  if (
-                    photo.lat !== null &&
-                    photo.lon !== null &&
-                    dp.lat !== undefined
-                  ) {
-                    // Native JS Haversine Distance Mapper cleanly invoking the global SPA utility
-                    const distance = window.calculateDistance(
-                      photo.lat,
-                      photo.lon,
-                      dp.lat,
-                      dp.lon,
-                    );
+                    if (
+                      photo.lat !== null &&
+                      photo.lon !== null &&
+                      dp.lat !== undefined
+                    ) {
+                      // Native JS Haversine Distance Mapper cleanly invoking the global SPA utility
+                      const distance = window.calculateDistance(
+                        photo.lat,
+                        photo.lon,
+                        dp.lat,
+                        dp.lon,
+                      );
 
-                    imgHtml += `<div class="visit-photo-exif">[ EXIF GPS: ${photo.lat.toFixed(5)}, ${photo.lon.toFixed(5)} | DISTANCE FROM DASHPOINT: ${distance.toFixed(1)}m ]</div>`;
-                  }
+                      imgHtml += `<div class="visit-photo-exif">[ EXIF GPS: ${photo.lat.toFixed(5)}, ${photo.lon.toFixed(5)} | DISTANCE FROM DASHPOINT: ${distance.toFixed(1)}m ]</div>`;
+                    }
 
-                  let captionHtml = '';
-                  if (photo.caption && photo.caption.trim() !== '') {
-                    captionHtml = `<div class="photo-caption-text">"${window.escapeHTML(photo.caption)}"</div>`;
-                  }
+                    let captionHtml = '';
+                    if (photo.caption && photo.caption.trim() !== '') {
+                      captionHtml = `<div class="photo-caption-text">"${window.escapeHTML(photo.caption)}"</div>`;
+                    }
 
-                  html += `<div class="visit-photo-card">${imgHtml}${captionHtml}</div>`;
-                });
+                    html += `<div class="visit-photo-card">${imgHtml}${captionHtml}</div>`;
+                  });
+                  html += `</div>`;
+                }
                 html += `</div>`;
-              }
-              html += `</div>`;
 
-              visitDiv.innerHTML = html;
+                visitDiv.innerHTML = html;
 
-              // Bind click listeners to completely avoid attribute breakouts
-              const photoImgs = visitDiv.querySelectorAll('img.log-photo');
-              photoImgs.forEach((img) => {
-                img.addEventListener('click', function () {
-                  if (window.trackEvent) {
-                    window.trackEvent('view_photo', {
-                      dashpoint_id: this.getAttribute('data-dpid'),
-                      image_url: this.getAttribute('data-url'),
-                    });
-                  }
-                  window.open(
-                    this.getAttribute('data-url'),
-                    '_blank',
-                    'noopener,noreferrer',
-                  );
+                // Bind click listeners to completely avoid attribute breakouts
+                const photoImgs = visitDiv.querySelectorAll('img.log-photo');
+                photoImgs.forEach((img) => {
+                  img.addEventListener('click', function () {
+                    if (window.trackEvent) {
+                      window.trackEvent('view_photo', {
+                        dashpoint_id: this.getAttribute('data-dpid'),
+                        image_url: this.getAttribute('data-url'),
+                      });
+                    }
+                    window.open(
+                      this.getAttribute('data-url'),
+                      '_blank',
+                      'noopener,noreferrer',
+                    );
+                  });
                 });
-              });
 
-              const toggleBtns = visitDiv.querySelectorAll(
-                'button.btn-toggle-details',
-              );
-              toggleBtns.forEach((btn) => {
-                btn.addEventListener('click', function () {
-                  const nextEl = this.nextElementSibling;
-                  if (nextEl) {
-                    const isExpanded = nextEl.classList.toggle('expanded');
-                    this.innerText = isExpanded
-                      ? 'HIDE DETAILS'
-                      : 'VIEW DETAILS';
-                  }
+                const toggleBtns = visitDiv.querySelectorAll(
+                  'button.btn-toggle-details',
+                );
+                toggleBtns.forEach((btn) => {
+                  btn.addEventListener('click', function () {
+                    const nextEl = this.nextElementSibling;
+                    if (nextEl) {
+                      const isExpanded = nextEl.classList.toggle('expanded');
+                      this.innerText = isExpanded
+                        ? 'HIDE DETAILS'
+                        : 'VIEW DETAILS';
+                    }
+                  });
                 });
-              });
 
-              visitsContainer.appendChild(visitDiv);
-            });
-          }
+                mountVisitReactionsBar(
+                  visitDiv,
+                  visit,
+                  dp.id,
+                  viewerState,
+                  inFlightKeys,
+                  inFlightCountByVisit,
+                );
+
+                visitsContainer.appendChild(visitDiv);
+              });
+            }
+          });
         } else {
           if (visitsContainer) {
             visitsContainer.innerHTML = `<span class='text-error'>[-] Error: ${json.message}</span>`;
@@ -1495,10 +1917,14 @@ document.addEventListener('routeLoaded', (e) => {
     const forgotPane = document.getElementById('forgot-pane');
     const resetPane = document.getElementById('reset-pane');
 
-    // Dynamically parse the exact query parameter mapping if a recovery token exists
+    // Dynamically parse the exact query parameter mapping if a recovery token or redirect exists
     const resetTokenRaw = urlArgs.split('?')[1] || '';
     const rawUrlParams = new URLSearchParams(resetTokenRaw);
     const resetToken = rawUrlParams.get('reset_token');
+    const redirectTarget = rawUrlParams.get('redirect');
+    const safeRedirect = isSafeInternalRedirect(redirectTarget)
+      ? redirectTarget
+      : '#home';
 
     // Execute imperative reset pane override bypassing standard user states
     if (resetToken && resetPane) {
@@ -1509,24 +1935,32 @@ document.addEventListener('routeLoaded', (e) => {
       resetPane.classList.remove('d-none');
       // Do not return here so standard form hooks (including the reset form) can bind.
     } else {
-      // --- DYNAMIC STATE: Fully Authenticated & Verified ---
-      if (user && Number(user.is_verified) === 1) {
-        if (loginPane) loginPane.classList.add('d-none');
-        if (signupPane) signupPane.classList.add('d-none');
-        if (verifyPane) verifyPane.classList.add('d-none');
+      (async () => {
+        let resolvedUser = user;
+        if (!resolvedUser && window.authReadyPromise) {
+          await window.authReadyPromise;
+          resolvedUser = window.currentUser || null;
+        }
+        if (!window.location.hash.startsWith('#login')) return;
 
-        if (urlArgs.includes('verified=true')) {
-          // Dynamically build the Victory overlay replacing the bounds
-          const verifiedInject = document.createElement('div');
-          verifiedInject.className = 'verified-success-box';
+        // --- DYNAMIC STATE: Fully Authenticated & Verified ---
+        if (resolvedUser && Number(resolvedUser.is_verified) === 1) {
+          if (loginPane) loginPane.classList.add('d-none');
+          if (signupPane) signupPane.classList.add('d-none');
+          if (verifyPane) verifyPane.classList.add('d-none');
 
-          let subscribeSection = '';
-          if (urlArgs.includes('subscribe=1')) {
-            const profileUrl =
-              user && user.username
-                ? `#profile?username=${encodeURIComponent(user.username)}`
-                : '#home';
-            subscribeSection = `
+          if (urlArgs.includes('verified=true')) {
+            // Dynamically build the Victory overlay replacing the bounds
+            const verifiedInject = document.createElement('div');
+            verifiedInject.className = 'verified-success-box';
+
+            let subscribeSection = '';
+            if (urlArgs.includes('subscribe=1')) {
+              const profileUrl =
+                resolvedUser && resolvedUser.username
+                  ? `#profile?username=${encodeURIComponent(resolvedUser.username)}`
+                  : '#home';
+              subscribeSection = `
                         <div class="verify-subscribe-box">
                             <h4>Mailing List Active</h4>
                             <p>
@@ -1537,58 +1971,62 @@ document.addEventListener('routeLoaded', (e) => {
                             </p>
                         </div>
                         `;
-          }
+            }
 
-          verifiedInject.innerHTML = `
+            verifiedInject.innerHTML = `
                     <h3>Email confirmed.</h3>
                     <p>Welcome to Geodashing!</p>
                     ${subscribeSection}
                     <a href="#home" class="btn btn-primary ${subscribeSection ? 'btn-primary-reduced' : ''}">Return to the map.</a>
                 `;
-          document.getElementById('view-login').appendChild(verifiedInject);
-        } else {
-          window.location.hash = '#home';
+            document.getElementById('view-login').appendChild(verifiedInject);
+          } else {
+            window.location.hash = safeRedirect;
+          }
+          return;
         }
-        return;
-      }
 
-      if (urlArgs.includes('error=invalid_token') && loginFeedback) {
-        loginFeedback.innerHTML = `<div class="alert alert-error">[-] Error: Invalid or expired verification link.</div>`;
-      }
-
-      // Normalize numeric or string verification flags from JSON.
-      if (user && Number(user.is_verified) === 0 && verifyPane) {
-        if (loginPane) loginPane.classList.add('d-none');
-        if (signupPane) signupPane.classList.add('d-none');
-        verifyPane.classList.remove('d-none');
-
-        const resendBtn = document.getElementById('resend-verify-btn');
-        const logoutBtn = document.getElementById('verify-logout-btn');
-        const verifyFeedback = document.getElementById('verify-feedback');
-
-        if (resendBtn) {
-          resendBtn.addEventListener('click', async () => {
-            resendBtn.innerText = 'Sending Email...';
-            resendBtn.disabled = true;
-            const resendRes = await API.resendVerification();
-            if (resendRes.status === 'success') {
-              verifyFeedback.innerHTML = `<div class="alert alert-success">[+] Success! Email sent successfully. Check your inbox.</div>`;
-              resendBtn.innerText = 'Email Sent';
-            } else {
-              verifyFeedback.innerHTML = `<div class="alert alert-error">[-] ERROR: ${resendRes.message}</div>`;
-              resendBtn.innerText = 'Click here to resend validation email';
-              resendBtn.disabled = false;
-            }
-          });
+        if (urlArgs.includes('error=invalid_token') && loginFeedback) {
+          loginFeedback.innerHTML = `<div class="alert alert-error">[-] Error: Invalid or expired verification link.</div>`;
         }
-        if (logoutBtn) {
-          logoutBtn.addEventListener('click', async () => {
-            await API.logout();
-            window.location.reload();
-          });
+
+        // Normalize numeric or string verification flags from JSON.
+        if (
+          resolvedUser &&
+          Number(resolvedUser.is_verified) === 0 &&
+          verifyPane
+        ) {
+          if (loginPane) loginPane.classList.add('d-none');
+          if (signupPane) signupPane.classList.add('d-none');
+          verifyPane.classList.remove('d-none');
+
+          const resendBtn = document.getElementById('resend-verify-btn');
+          const logoutBtn = document.getElementById('verify-logout-btn');
+          const verifyFeedback = document.getElementById('verify-feedback');
+
+          if (resendBtn) {
+            resendBtn.addEventListener('click', async () => {
+              resendBtn.innerText = 'Sending Email...';
+              resendBtn.disabled = true;
+              const resendRes = await API.resendVerification();
+              if (resendRes.status === 'success') {
+                verifyFeedback.innerHTML = `<div class="alert alert-success">[+] Success! Email sent successfully. Check your inbox.</div>`;
+                resendBtn.innerText = 'Email Sent';
+              } else {
+                verifyFeedback.innerHTML = `<div class="alert alert-error">[-] ERROR: ${resendRes.message}</div>`;
+                resendBtn.innerText = 'Click here to resend validation email';
+                resendBtn.disabled = false;
+              }
+            });
+          }
+          if (logoutBtn) {
+            logoutBtn.addEventListener('click', async () => {
+              await API.logout();
+              window.location.reload();
+            });
+          }
         }
-        return; // Prevent standard forms from attaching if verified
-      }
+      })();
     } // Close the 'resetToken else' conditional.
 
     // --- STANDARD LOGIN HOOKS ---
@@ -1640,14 +2078,18 @@ document.addEventListener('routeLoaded', (e) => {
         if (res.status === 'success') {
           loginFeedback.innerHTML = `<div class="alert alert-success">[+] Login Successful.</div>`;
           if (typeof window.updateAuthState === 'function') {
-            window.updateAuthState();
+            await window.updateAuthState();
           }
 
           // Route unverified users to the verify pane.
-          if (res.is_verified === 0) {
+          const isUnverified =
+            window.currentUser && Number(window.currentUser.is_verified) === 0;
+          if (isUnverified) {
             setTimeout(() => window.location.reload(), 400);
           } else {
-            setTimeout(() => (window.location.hash = '#home'), 800);
+            setTimeout(() => {
+              window.location.hash = safeRedirect;
+            }, 800);
           }
         } else {
           loginFeedback.innerHTML = `<div class="alert alert-error">[-] ERROR: ${res.message}</div>`;
@@ -1857,6 +2299,29 @@ document.addEventListener('routeLoaded', (e) => {
                 `;
         }
 
+        if (u.allow_reactions !== undefined) {
+          const reactionsEnabled = Boolean(u.allow_reactions);
+          html += `
+                    <div class="dash-block profile-reactions-card">
+                        <div class="profile-subscription-header">
+                            <h4 class="profile-subscription-title">Log Reactions</h4>
+                            <span id="profile-reactions-badge" class="profile-subscription-badge ${reactionsEnabled ? 'badge-subscribed' : 'badge-unsubscribed'}">
+                                ${reactionsEnabled ? 'ENABLED' : 'DISABLED'}
+                            </span>
+                        </div>
+                        <p class="profile-subscription-desc">
+                            Allow verified players to leave positive emoji reactions on your dashpoint logs. Turning this off hides reactions on your logs without deleting previously saved ones.
+                        </p>
+                        <div class="profile-subscription-actions">
+                            <button type="button" id="btn-toggle-reactions" class="btn ${reactionsEnabled ? 'btn-secondary' : 'btn-primary'}" data-enabled="${reactionsEnabled ? '1' : '0'}">
+                                ${reactionsEnabled ? 'Disable Reactions on My Logs' : 'Enable Reactions on My Logs'}
+                            </button>
+                        </div>
+                        <div id="profile-reactions-feedback" class="subscription-feedback"></div>
+                    </div>
+                `;
+        }
+
         if (data.games && data.games.length > 0) {
           html += `<h4 class="profile-section-title">Historical Activity</h4>`;
 
@@ -2004,6 +2469,64 @@ document.addEventListener('routeLoaded', (e) => {
                 : 'Subscribe to Mailing List';
             } finally {
               toggleBtn.disabled = false;
+            }
+          });
+        }
+
+        const toggleReactionsBtn = document.getElementById(
+          'btn-toggle-reactions',
+        );
+        if (toggleReactionsBtn) {
+          toggleReactionsBtn.addEventListener('click', async () => {
+            const isCurrentlyEnabled =
+              toggleReactionsBtn.getAttribute('data-enabled') === '1';
+            const nextEnabled = !isCurrentlyEnabled;
+            const feedback = document.getElementById(
+              'profile-reactions-feedback',
+            );
+            const badge = document.getElementById('profile-reactions-badge');
+
+            toggleReactionsBtn.disabled = true;
+            toggleReactionsBtn.innerText = 'Updating...';
+            if (feedback) feedback.innerHTML = '';
+
+            try {
+              const result = await API.setReactionPreference(nextEnabled);
+              if (result.status === 'success') {
+                const enabledState = Boolean(result.allow_reactions);
+                toggleReactionsBtn.setAttribute(
+                  'data-enabled',
+                  enabledState ? '1' : '0',
+                );
+                toggleReactionsBtn.className = `btn ${enabledState ? 'btn-secondary' : 'btn-primary'}`;
+                toggleReactionsBtn.innerText = enabledState
+                  ? 'Disable Reactions on My Logs'
+                  : 'Enable Reactions on My Logs';
+                if (badge) {
+                  badge.className = `profile-subscription-badge ${enabledState ? 'badge-subscribed' : 'badge-unsubscribed'}`;
+                  badge.innerText = enabledState ? 'ENABLED' : 'DISABLED';
+                }
+                if (feedback) {
+                  feedback.innerHTML = `<div class="alert alert-success">${window.escapeHTML(result.message || 'Reaction preference updated.')}</div>`;
+                }
+              } else {
+                if (feedback) {
+                  feedback.innerHTML = `<div class="alert alert-error">[-] ${window.escapeHTML(result.message || 'Failed to update reaction preference.')}</div>`;
+                }
+                toggleReactionsBtn.innerText = isCurrentlyEnabled
+                  ? 'Disable Reactions on My Logs'
+                  : 'Enable Reactions on My Logs';
+              }
+            } catch (_err) {
+              if (feedback) {
+                feedback.innerHTML =
+                  '<div class="alert alert-error">[-] An error occurred while updating reaction preference.</div>';
+              }
+              toggleReactionsBtn.innerText = isCurrentlyEnabled
+                ? 'Disable Reactions on My Logs'
+                : 'Enable Reactions on My Logs';
+            } finally {
+              toggleReactionsBtn.disabled = false;
             }
           });
         }

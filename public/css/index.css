@@ -3683,3 +3683,190 @@ body, html {
   border-color: var(--accent-red) !important;
 }
 
+/* Visit Log Positive Reactions */
+.visit-reactions-bar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.reaction-pills-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.reaction-pill-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.reaction-pill,
+.reaction-add-btn,
+.reaction-who-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 32px;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.reaction-pill:hover,
+.reaction-pill:focus-visible,
+.reaction-add-btn:hover,
+.reaction-add-btn:focus-visible,
+.reaction-who-btn:hover,
+.reaction-who-btn:focus-visible {
+  border-color: var(--accent-cyan);
+  background: rgba(6, 182, 212, 0.16);
+  color: #ffffff;
+}
+
+.reaction-pill.is-reacted {
+  border-color: var(--accent-cyan);
+  background: rgba(6, 182, 212, 0.22);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.reaction-pill.is-readonly {
+  opacity: 0.92;
+}
+
+.reaction-login-link {
+  font-size: 0.8rem;
+  color: var(--accent-amber);
+  text-decoration: underline;
+  margin-left: 0.25rem;
+}
+
+.reaction-feedback {
+  width: 100%;
+  font-size: 0.8rem;
+  color: var(--accent-red);
+}
+
+.reaction-tooltip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  max-width: 100%;
+  z-index: 30;
+  padding: 0.35rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(10, 15, 28, 0.96);
+  color: #f8fafc;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  white-space: normal;
+  word-break: break-word;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reaction-pill-wrap:hover .reaction-tooltip,
+  .reaction-pill-wrap:focus-within .reaction-tooltip {
+    display: block;
+  }
+}
+
+[popover].reaction-popover {
+  max-width: min(280px, calc(100vw - 2rem));
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(12, 18, 32, 0.96);
+  color: #f1f5f9;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+@supports (position-area: block-end) {
+  [popover].reaction-popover {
+    inset: auto;
+    margin: 6px 0 0 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+.reaction-picker-popover:popover-open {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.reaction-picker-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0.25rem 0.5rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.reaction-picker-item:hover,
+.reaction-picker-item:focus-visible,
+.reaction-picker-item.is-reacted {
+  border-color: var(--accent-cyan);
+  background: rgba(6, 182, 212, 0.22);
+}
+
+.reaction-who-title {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  color: var(--accent-cyan);
+  margin-bottom: 0.4rem;
+}
+
+.reaction-who-row {
+  font-size: 0.82rem;
+  line-height: 1.4;
+  margin-bottom: 0.3rem;
+}
+
+.reaction-who-row:last-child {
+  margin-bottom: 0;
+}
+
+.reaction-who-label {
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.reaction-who-users {
+  color: #cbd5e1;
+}
+
+.profile-reactions-card {
+  margin-bottom: 2rem;
+  border-left: 3px solid var(--accent-cyan);
+}
+
