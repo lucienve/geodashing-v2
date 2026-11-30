@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Builds and pushes the Cloud Batch container image and submits the water dataset
+# preparation job (`world_osm_water.gpkg`).
+# Prerequisites: docker, gcloud, and python3.
+# Options: [--force] [--skip-image-build]
 set -euo pipefail
 
 FORCE_FLAG=""

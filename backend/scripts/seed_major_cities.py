@@ -9,7 +9,14 @@ import backend.scripts.db_utils
 
 
 def load_admin1_codes(filepath: str) -> dict[str, str]:
-    """Loads admin1 codes mapping to ascii names."""
+    """Loads GeoNames `admin1CodesASCII.txt` mapping `country.admin1` to ASCII names.
+
+    Args:
+        filepath: Path to `admin1CodesASCII.txt`.
+
+    Returns:
+        Mapping of `country.admin1` code to division name (empty if missing).
+    """
     mapping: dict[str, str] = {}
     if not os.path.exists(filepath):
         print(f"Warning: {filepath} not found.")
@@ -26,7 +33,14 @@ def load_admin1_codes(filepath: str) -> dict[str, str]:
 
 
 def load_country_info(filepath: str) -> dict[str, str]:
-    """Loads country ISO to Country Name mapping."""
+    """Loads GeoNames `countryInfo.txt` mapping ISO codes to country names.
+
+    Args:
+        filepath: Path to `countryInfo.txt`.
+
+    Returns:
+        Mapping of ISO country code to country name (empty if missing).
+    """
     mapping: dict[str, str] = {}
     if not os.path.exists(filepath):
         print(f"Warning: {filepath} not found.")
@@ -78,7 +92,16 @@ _INSERT_CITY_SQL = """
 
 
 def seed_database() -> None:
-    """Main execution point to load city data into the database."""
+    """Truncates `major_cities` and seeds GeoNames cities (`data/cities15000.txt`).
+
+    Optionally enriches records with `data/admin1CodesASCII.txt` and
+    `data/countryInfo.txt`.
+
+    Raises:
+        FileNotFoundError: If `data/cities15000.txt` or `backend/config.ini` is missing.
+        RuntimeError: On configuration or connection errors.
+        mysql.connector.Error: On SQL execution failures.
+    """
     current_dir = os.path.dirname(os.path.abspath(__file__))
     data_dir = os.path.join(current_dir, '../../data')
     config_path = os.path.join(current_dir, '../config.ini')

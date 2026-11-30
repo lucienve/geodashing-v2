@@ -1,4 +1,4 @@
-"""Spatial road-proximity sampling and grid-cell placement primitives."""
+"""Spatial road-proximity sampling, grid placement, and GpkgSpatialFilter primitives."""
 
 import collections
 import dataclasses
@@ -747,7 +747,11 @@ class GpkgSpatialFilter:
         buffers: typing.Sequence[shapely.geometry.base.BaseGeometry],
     ) -> tuple[dict[int, list[shapely.geometry.base.BaseGeometry]], dict[
             int, list[shapely.geometry.base.BaseGeometry]]]:
-        """Queries candidate land and lake geometries for bounding boxes."""
+        """Queries candidate land and lake geometries for bounding boxes.
+
+        Detects EPSG:6933 vs EPSG:4326 input geometries automatically and returns
+        matched geometries in the input CRS.
+        """
         if not buffers:
             return {}, {}
         sample_geom = buffers[0]
@@ -816,7 +820,10 @@ class GpkgSpatialFilter:
 
 @dataclasses.dataclass(frozen=True)
 class RoadPlacementContext:
-    """Encapsulates shared spatial context and state for road candidate placement."""
+    """Shared spatial context for road candidate placement.
+
+    Raises `ValueError` if `progress_interval <= 0`.
+    """
     roads_input: str | gpd.GeoDataFrame
     spatial_filter: SpatialFilterProtocol
     neighbor_grid: NeighborGridProtocol

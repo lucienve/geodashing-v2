@@ -4,8 +4,9 @@ This module provides the Cloud Batch pipeline to extract global water polygons
 (natural=water, waterway=riverbank, landuse=reservoir/basin, and inundated wetlands)
 and pre-assembled OpenStreetMap coastline polygons (land-polygons-split-4326) into a
 two-layer, R-tree-indexed GeoPackage (world_osm_water.gpkg). It also encapsulates
-the high-performance spatial filtering primitives (SpatialFilter, build_spatial_filter,
-subdivide_geometry) used during game generation and dashpoint rerolling.
+the high-performance spatial filtering primitives (GpkgSpatialFilter, SpatialFilter,
+build_spatial_filter, subdivide_geometry) used during game generation and
+dashpoint rerolling.
 """
 
 import argparse
@@ -102,13 +103,13 @@ def build_water_where_clause(
 
 
 def write_water_osmconf(directory: str) -> str:
-    """Generates an osmconf.ini file configured for water multipolygon extraction.
+    """Generates an osmconf_water.ini file configured for water multipolygon extraction.
 
     Args:
-        directory: Directory where osmconf.ini should be created.
+        directory: Directory where osmconf_water.ini should be created.
 
     Returns:
-        Absolute path to the created osmconf.ini file.
+        Path to the created osmconf_water.ini file.
     """
     path = os.path.join(directory, 'osmconf_water.ini')
     content = (
@@ -311,7 +312,8 @@ def filter_planet_water_pbf(
         Path to output_pbf.
 
     Raises:
-        RuntimeError: If osmium execution or verification fails.
+        subprocess.CalledProcessError: If osmium execution or header check fails.
+        RuntimeError: If PBF size verification fails.
     """
     part_path = f"{output_pbf}.part"
     if os.path.exists(part_path):
@@ -368,7 +370,8 @@ def extract_osm_water_and_land(water_pbf: str,
         Path to output_gpkg.
 
     Raises:
-        RuntimeError: If ogr2ogr execution or layer verification fails.
+        subprocess.CalledProcessError: If ogr2ogr execution fails.
+        RuntimeError: If compiled GeoPackage layers are empty.
     """
     work_dir = os.path.dirname(os.path.abspath(output_gpkg))
     part_gpkg = f"{output_gpkg}.part"
@@ -379,7 +382,7 @@ def extract_osm_water_and_land(water_pbf: str,
         osmconf_path = write_water_osmconf(tmp_dir)
         where_clause = build_water_where_clause()
 
-        # Step 3a: Extract 'water' layer from PBF multipolygons
+        # Extract 'water' layer from PBF multipolygons
         print(f"Extracting 'water' layer from {water_pbf} to {part_gpkg}...")
         cmd_water = [
             'ogr2ogr',
@@ -414,7 +417,7 @@ def extract_osm_water_and_land(water_pbf: str,
         print(f"Deleting filtered water PBF {water_pbf}...")
         os.remove(water_pbf)
 
-    # Step 3b: Append 'land' layer from land-polygons-split-4326.zip
+    # Append 'land' layer from land-polygons-split-4326.zip
     abs_land_zip = os.path.abspath(land_zip)
     vsi_shp = f"/vsizip/{abs_land_zip}/{LAND_POLYGONS_SHP_MEMBER}"
     print(f"Appending 'land' layer from {vsi_shp} to {part_gpkg}...")
@@ -471,6 +474,10 @@ def resolve_water_gpkg(
 
     Returns:
         Absolute path to the existing, non-empty, and fresh .gpkg file.
+
+    Raises:
+        FileNotFoundError: If the dataset file is missing or empty.
+        RuntimeError: If the dataset is older than max_age_s seconds.
     """
     return backend.scripts.prepare_roads.resolve_dataset_gpkg(
         dataset_path=water_gpkg_path,
@@ -747,7 +754,19 @@ def build_spatial_filter(
     bbox: tuple[float, float, float, float] | None = None,
 ) -> typing.Union[SpatialFilter,
                   backend.scripts.road_proximity.GpkgSpatialFilter]:
-    """Loads datasets, subdivides them, and builds a SpatialFilter instance."""
+    """Builds a spatial filter for dry-land checks.
+
+    Returns `GpkgSpatialFilter` for indexed `.gpkg` files when `bbox is None`,
+    and falls back to an in-memory `SpatialFilter` otherwise.
+
+    Args:
+        water_gpkg_path: Path to `world_osm_water.gpkg` (or vector dataset).
+        verbose: Whether to print loading progress messages.
+        bbox: Optional `(minx, miny, maxx, maxy)` WGS84 pre-clip box.
+
+    Returns:
+        `GpkgSpatialFilter` or in-memory `SpatialFilter` instance.
+    """
     if water_gpkg_path.lower().endswith('.gpkg') and bbox is None:
         try:
             conn = sqlite3.connect(
@@ -850,7 +869,7 @@ def _parse_cli_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         '--force',
         action='store_true',
-        help="Force regeneration even if fresh GCS output exists",
+        help="Bypass GCS fresh-output and land-polygons GCS cache checks",
     )
     return parser.parse_args(argv)
 

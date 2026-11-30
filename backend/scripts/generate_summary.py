@@ -1,4 +1,4 @@
-"""Script to generate a game summary using Gemini via Google AI Studio."""
+"""Script to generate a game summary using Gemini via API key or ADC."""
 
 import argparse
 import configparser
@@ -69,7 +69,19 @@ class UploadContext(typing.TypedDict):
 
 
 def configure_environment(config_path: str) -> dict[str, str | None]:
-    """Configures environment variables and Gemini AI parameters."""
+    """Loads Gemini config from `config.ini` and sets credential env vars.
+
+    Args:
+        config_path: Path to `backend/config.ini`.
+
+    Returns:
+        Dict with `model_name`, `project_id`, `thinking_level`, `eval_model`,
+        and `api_key`.
+
+    Raises:
+        FileNotFoundError: If `config_path` does not exist.
+        ValueError: If `GEMINI_MODEL` is missing under `[gemini]`.
+    """
     if not os.path.exists(config_path):
         raise FileNotFoundError(f"Config not found at {config_path}")
 
@@ -121,7 +133,7 @@ def configure_environment(config_path: str) -> dict[str, str | None]:
 
 
 def get_gemini_client(ai_config: dict[str, str | None]) -> google.genai.Client:
-    """Builds a GenAI client using API key or project billing credentials."""
+    """Builds a GenAI client using `GEMINI_API_KEY` or ADC with quota project."""
     api_key = ai_config.get('api_key') or os.environ.get('GEMINI_API_KEY')
     if api_key:
         return google.genai.Client(api_key=api_key)
@@ -425,7 +437,22 @@ def construct_new_data(game_title: str, scores: list[tuple[str, int]],
 def generate_summary(client: google.genai.Client,
                      ai_config: dict[str, str | None], instructions_path: str,
                      examples_dir: str, prompt: list[ContentItem]) -> str:
-    """Generates the summary using the initialized client and prompt."""
+    """Generates an HTML game summary via the Gemini Interactions API.
+
+    Args:
+        client: Initialized `google.genai.Client`.
+        ai_config: Config dict from `configure_environment()`.
+        instructions_path: Path to system instructions text file.
+        examples_dir: Directory containing paired few-shot examples.
+        prompt: Multimodal prompt parts for the target game.
+
+    Returns:
+        Generated HTML summary fragment.
+
+    Raises:
+        ValueError: If `model_name` is missing in `ai_config`.
+        TypeError: If the interaction response lacks `output_text`.
+    """
     model_name = ai_config.get('model_name')
     if not model_name:
         raise ValueError("model_name must be defined in ai_config")

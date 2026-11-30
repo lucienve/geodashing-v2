@@ -159,7 +159,7 @@ def _filter_and_cache_pbf_roads(
 
 
 def get_ogr2ogr_env(work_dir: str) -> dict[str, str]:
-    """Builds environment variables configuring SQLite and VSI memory limits for ogr2ogr."""
+    """Builds an env dict configuring SQLite/GDAL temp dirs and memory limits for ogr2ogr."""
     env = os.environ.copy()
     env['CPL_TMPDIR'] = work_dir
     env['SQLITE_TMPDIR'] = work_dir
@@ -347,10 +347,13 @@ def upload_roads_to_gcs(
     credentials_path: str | None = None,
     object_name: str = 'world_drivable_roads.gpkg',
 ) -> None:
-    """Uploads the road GeoPackage to Google Cloud Storage via resumable streaming.
+    """Uploads a local dataset file to GCS via resumable chunked streaming.
+
+    Shared by `prepare_roads.py` and `prepare_water.py` for GeoPackages, PBFs,
+    and coastline archives.
 
     Args:
-        local_path: Path to local .gpkg file.
+        local_path: Path to local file.
         bucket_name: Name of the GCS bucket.
         credentials_path: Path to service account JSON credentials or None for ADC.
         object_name: Destination GCS object name.
@@ -397,7 +400,7 @@ def download_roads_from_gcs(
     credentials_path: str | None = None,
     object_name: str = 'world_drivable_roads.gpkg',
 ) -> None:
-    """Downloads the road GeoPackage from Google Cloud Storage to local disk.
+    """Downloads a GCS dataset object to local disk (shared by road/water pipelines).
 
     Args:
         local_path: Destination path on local disk.
@@ -468,7 +471,7 @@ def check_gcs_object_cache(
     credentials_path: str | None = None,
     object_name: str = PLANET_PBF_CACHE_OBJECT,
 ) -> int | None:
-    """Public wrapper checking if a GCS object exists and is fresh."""
+    """Returns the GCS object's byte size if it exists and is <= 7 days old, else None."""
     return _check_gcs_planet_cache(bucket_name,
                                    credentials_path=credentials_path,
                                    object_name=object_name)
@@ -506,7 +509,7 @@ def _verify_planet_download(part_path: str, expected_size: int = 0) -> None:
 
 
 def verify_pbf_download(part_path: str, expected_size: int = 0) -> None:
-    """Public wrapper verifying downloaded PBF completeness and header."""
+    """Verifies a downloaded PBF file's size, absence of `.aria2` state, and header."""
     _verify_planet_download(part_path, expected_size=expected_size)
 
 
@@ -772,21 +775,36 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description='Filter and synchronize global drivable road network data')
     parser.add_argument('-i', '--input', type=str, help='Input roads path')
-    parser.add_argument('-o',
-                        '--output',
-                        type=str,
-                        default=DEFAULT_ROADS_GPKG_PATH)
-    parser.add_argument('--delete-input', action='store_true')
-    parser.add_argument('--upload-gcs', action='store_true')
-    parser.add_argument('--download-planet-osm', action='store_true')
+    parser.add_argument(
+        '-o',
+        '--output',
+        type=str,
+        default=DEFAULT_ROADS_GPKG_PATH,
+        help='Output GeoPackage path (default: data/world_drivable_roads.gpkg)'
+    )
+    parser.add_argument(
+        '--delete-input',
+        action='store_true',
+        help='Delete raw/intermediate PBF inputs after filtering to save disk')
+    parser.add_argument(
+        '--upload-gcs',
+        action='store_true',
+        help='Upload compiled GeoPackage to GCS and enable GCS freshness check'
+    )
+    parser.add_argument(
+        '--download-planet-osm',
+        action='store_true',
+        help='Download planet-latest.osm.pbf from GCS cache or OSM mirrors')
     parser.add_argument(
         '--force',
         action='store_true',
         help='Bypass GCS freshness and cache checks to recompile')
-    parser.add_argument('-c',
-                        '--config',
-                        type=str,
-                        default='backend/config.ini')
+    parser.add_argument(
+        '-c',
+        '--config',
+        type=str,
+        default='backend/config.ini',
+        help='Path to backend/config.ini (default: backend/config.ini)')
     args = parser.parse_args()
 
     cfg = configparser.ConfigParser()

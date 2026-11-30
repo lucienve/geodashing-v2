@@ -354,7 +354,7 @@ def test_subdivide_geometry() -> None:
 
 
 def test_prepare_complex_geometries() -> None:
-    """Verifies selective shapely.prepare only for geometries >= min_vertices."""
+    """Verifies prepare_complex_geometries runs cleanly on mixed-complexity polygons."""
     # Empty
     backend.scripts.prepare_water.prepare_complex_geometries([])
 
@@ -497,7 +497,7 @@ def test_subdivide_geometry_non_polygons() -> None:
 
 
 def test_clip_gdf_to_bbox() -> None:
-    """Verifies that _clip_gdf_to_bbox pre-clips geometries and drops empties."""
+    """Verifies that clip_gdf_to_bbox pre-clips geometries and drops empties."""
     b1 = shapely.box(0, 0, 10, 10)
     b2 = shapely.box(50, 50, 60, 60)
     gdf = gpd.GeoDataFrame(geometry=[b1, b2], crs='EPSG:4326')

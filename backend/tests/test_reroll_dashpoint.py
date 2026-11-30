@@ -137,7 +137,7 @@ def test_compute_search_bbox() -> None:
     assert miny < 0.0 < maxy
     assert miny >= -90.0 and maxy <= 90.0
 
-    # Near North Pole (89 deg N) spans [-180, 180]
+    # Near North Pole (89.5 deg N) spans [-180, 180]
     p_minx, _, p_maxx, p_maxy = (
         backend.scripts.reroll_dashpoint.compute_search_bbox(
             (89.5, 10.0), max_radius_km=100.0))

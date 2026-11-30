@@ -61,7 +61,7 @@ class TestHTMLFragmentValidator(unittest.TestCase):
             any("Forbidden tag" in err and "iframe" in err for err in errors2))
 
     def test_disallowed_tag_fail(self) -> None:
-        """Ensuring unsupported elements like <marquee>, <table>, or <form> are blocked."""
+        """Ensuring unsupported elements like <marquee> are blocked."""
         bad_html = "<marquee>Awesome Game!</marquee>"
         errors = self.validator.validate(bad_html)
         self.assertTrue(

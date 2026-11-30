@@ -325,7 +325,7 @@ def test_generate_grid_dashpoints(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_main_cli_algorithm_routing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify that main() routes CLI arguments to grid or random algorithms."""
+    """Verify that main() routes CLI arguments to grid, road-proximity, or random."""
     mock_seed = unittest.mock.create_autospec(
         backend.scripts.generate_game.seed_database)
     monkeypatch.setattr('backend.scripts.generate_game.seed_database',
@@ -575,7 +575,7 @@ def test_classify_grid_cells() -> None:
 
 def test_generate_road_proximity_dashpoints(
         monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verifies road-proximity generation: <= 50m road offset and 12km spacing."""
+    """Verifies road-proximity generation places points near the mock road."""
     band0 = backend.scripts.generate_game.LatitudeBand(band_idx=0,
                                                        lat_min=0.0,
                                                        lat_max=1.0,

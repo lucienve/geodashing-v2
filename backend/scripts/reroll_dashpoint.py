@@ -30,7 +30,17 @@ MIN_REROLL_RADIUS_KM: float = 0.1
 
 def haversine_distance_km(lat1: float, lon1: float, lat2: float,
                           lon2: float) -> float:
-    """Calculates the Great Circle distance between two points in kilometers."""
+    """Calculates Great Circle distance between two coordinates in km.
+
+    Args:
+        lat1: First point latitude in degrees.
+        lon1: First point longitude in degrees.
+        lat2: Second point latitude in degrees.
+        lon2: Second point longitude in degrees.
+
+    Returns:
+        Distance in kilometers.
+    """
     phi1 = math.radians(lat1)
     phi2 = math.radians(lat2)
     delta_phi = math.radians(lat2 - lat1)
@@ -46,7 +56,10 @@ def is_valid_land_point(
     lat: float, lon: float,
     spatial_filter: backend.scripts.road_proximity.SpatialFilterProtocol
 ) -> bool:
-    """Evaluates whether a single (lat, lon) coordinate lands on dry land and not in a lake."""
+    """Checks if a `(lat, lon)` point lies on dry land or within a 100m coastal buffer.
+
+    Projects to EPSG:6933, applies a 100m buffer, and excludes inland lakes.
+    """
     point = shapely.geometry.Point(lon, lat)
     gdf = gpd.GeoDataFrame(geometry=[point], crs="EPSG:4326")
     proj_points = gdf.to_crs(epsg=6933)
@@ -138,7 +151,11 @@ def find_valid_reroll_point(
     | None = None,
         max_attempts: int = 2000,
         verbose: bool = False) -> tuple[float, float]:
-    """Finds a new random point within max_radius_km that satisfies dry land constraints."""
+    """Finds a valid land point within `max_radius_km` (>= 100m from origin).
+
+    Raises:
+        RuntimeError: If no valid point is found within `max_attempts`.
+    """
     if spatial_filter is None:
         bbox = compute_search_bbox(origin, max_radius_km)
         current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -175,11 +192,14 @@ def main() -> None:
     parser.add_argument("--max-radius-km",
                         type=float,
                         default=10.0,
-                        help="Maximum relocation radius in km")
-    parser.add_argument("--water-gpkg",
-                        type=str,
-                        default=None,
-                        help="Optional path to water GeoPackage")
+                        help="Maximum relocation radius in km (default: 10.0)")
+    parser.add_argument(
+        "--water-gpkg",
+        type=str,
+        default=None,
+        help=
+        "Optional water GeoPackage path (default: config.ini or data/world_osm_water.gpkg)"
+    )
     parser.add_argument("--verbose",
                         action="store_true",
                         help="Print debug/progress messages to stdout")

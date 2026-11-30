@@ -311,7 +311,23 @@ def initialize_new_game(cursor: mysql.connector.cursor.MySQLCursor,
                         year: int | None = None,
                         month: int | None = None,
                         is_preview: bool = False) -> int:
-    """Retires old games and creates a new game record."""
+    """Creates a new game record, retiring active games when `is_preview=False`.
+
+    Args:
+        cursor: Active database cursor.
+        game_title: Title for the new game.
+        year: Optional target year (defaults to current year).
+        month: Optional target month 1-12 (defaults to current month).
+        is_preview: When True, creates an inactive preview game without retiring
+            existing active games.
+
+    Returns:
+        int: Newly inserted game ID.
+
+    Raises:
+        ValueError: If a game already exists for the target `(year, month)`.
+        RuntimeError: If `cursor.lastrowid` is unavailable after insert.
+    """
     now = datetime.datetime.now()
     if year is None:
         year = now.year
@@ -381,7 +397,7 @@ def bulk_insert_dashpoints(cursor: mysql.connector.cursor.MySQLCursor,
 def seed_database(points: list[shapely.geometry.Point], config_path: str,
                   game_title: str, bad_words_path: str,
                   **kwargs: typing.Any) -> None:
-    """Seeds the newly generated Dashpoints into tracking tables along with a new active Game state.
+    """Seeds generated Dashpoints into the database under a new active or preview game.
 
     Args:
         points (list[shapely.geometry.Point]): Validated Point geometries to insert.
@@ -453,14 +469,14 @@ def generate_valid_dashpoints(
     """Generates valid dashpoints ensuring they are on land or <= 100m offshore.
 
     Algorithm:
-        1. Generates random global spherical coordinates.
-        2. Projects the raw points, the landmass polygons, and the lake boundaries
-           to a Cylindrical Equal-Area CRS (EPSG:6933) for precise distance analysis.
-        3. Subdivides complex land/lake polygons to limit vertex counts (< 100).
-        4. Performs a fast Point-in-Polygon (PIP) check to accept points directly
-           on dry land and not inside a lake.
-        5. For the remaining points (e.g. ocean points, lake points), buffers by 100m
-           and performs localized spatial query intersection checks via STRtree.
+        1. Builds a spatial filter via `build_spatial_filter()`: uses
+           `GpkgSpatialFilter` (SQLite R-tree envelopes + on-demand local clipped
+           WKB projected to EPSG:6933) for indexed GeoPackages, or the in-memory
+           `SpatialFilter` fallback (1,000,000m subdivision and selective
+           preparation for polygons with >= 250 vertices).
+        2. Generates uniform random global spherical coordinates in batches.
+        3. Filters candidates on dry land (or within 100m of dry land) using
+           `filter_valid_indices()` until `target_count` points are collected.
 
     Args:
         target_count (int): The number of valid points to generate.
@@ -574,11 +590,12 @@ def generate_grid_dashpoints(
     Algorithm (Two-Pass Point Darts):
         1. Tiles the globe into staggered spherical trapezoid bands of height grid_size_km.
         2. Pass 1: Samples 1 random candidate point per cell.
-        3. Identifies dry-land points via SpatialFilter and inserts into SphereNeighborGrid,
-           retrying up to MAX_CELL_ATTEMPTS times if a 12 km collision occurs.
+        3. Identifies dry-land points via `GpkgSpatialFilter` or `SpatialFilter`
+           and inserts into `SphereNeighborGrid`, retrying up to `MAX_CELL_ATTEMPTS`
+           times if a 12 km collision occurs.
         4. Pass 2: For cells whose Pass 1 point landed in water, throws 1 additional bonus dart
            in each of their 4 cardinal neighbor cells (strictly 1-hop, non-cascading).
-        5. Validates Pass 2 points on dry land and inserts with the 12 km check and retry loop.
+        5. Validates Pass 2 points on dry land, retries collisions, and shuffles the final list.
 
     Args:
         grid_size_km (float): Desired grid cell size in kilometers (default: 60.05).
@@ -726,7 +743,7 @@ def main() -> None:
         type=int,
         default=35000,
         help=
-        "The total number of dashpoints to randomly distribute on Earth (default: 35000)"
+        "Total dashpoints to generate when --algorithm random is selected (default: 35000)"
     )
     parser.add_argument(
         '-t',
@@ -820,7 +837,7 @@ def main() -> None:
             points = generate_valid_dashpoints(target_count=target,
                                                water_gpkg_path=water_path)
 
-        # 2. Upload to MySQL
+        # Upload to MySQL
         seed_database(points,
                       config_path,
                       game_title,

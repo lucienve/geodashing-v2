@@ -19,11 +19,11 @@ def get_db_connection(
         config_path (str): The absolute or relative path to the backend/config.ini.
 
     Returns:
-        mysql.connector.connection.MySQLConnection: The active database connection object.
-        
+        mysql.connector.connection.MySQLConnection: Active database connection.
+
     Raises:
         FileNotFoundError: If the config file cannot be found.
-        RuntimeError: If the database connection fails.
+        RuntimeError: If `[database]` configuration parsing or connection fails.
     """
     if not os.path.exists(config_path):
         raise FileNotFoundError(f"Database config not found at {config_path}")
@@ -59,11 +59,17 @@ def db_session(
                                     mysql.connector.cursor.MySQLCursor]]:
     """Context manager for establishing and closing a database session.
 
+    Rolls back the active transaction automatically if an exception occurs.
+
     Args:
         config_path (str): The absolute or relative path to backend/config.ini.
 
     Yields:
         tuple[MySQLConnection, MySQLCursor]: Active connection and cursor.
+
+    Raises:
+        FileNotFoundError: If the config file cannot be found.
+        RuntimeError: If configuration parsing or connection fails.
     """
     conn = get_db_connection(config_path)
     cursor = conn.cursor()

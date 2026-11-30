@@ -22,7 +22,7 @@ ENV PYTHONUNBUFFERED=1 \
 COPY .python-version pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-# Copy application source code required for road preparation
+# Copy application source code required for road and water dataset preparation
 COPY backend/__init__.py backend/
 COPY backend/scripts/__init__.py backend/scripts/prepare_roads.py backend/scripts/prepare_water.py backend/scripts/
 

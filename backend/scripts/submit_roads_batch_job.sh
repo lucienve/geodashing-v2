@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Builds and pushes the Cloud Batch container image and submits the road dataset
+# preparation job (`world_drivable_roads.gpkg`).
+# Prerequisites: docker, gcloud, and python3.
+# Options: [--force] [--skip-image-build]
 set -euo pipefail
 
 FORCE_FLAG=""

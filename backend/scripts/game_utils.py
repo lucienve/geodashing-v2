@@ -30,7 +30,7 @@ import backend.scripts.prepare_water
 
 
 class HTMLFragmentValidator(html.parser.HTMLParser):
-    """Validates HTML summary fragments ensuring safety, proper structure, and styling limits."""
+    """Validates HTML summary fragments for allowed tags, nesting, links, and images."""
     FORBIDDEN_TAGS = {
         'html', 'head', 'body', 'title', 'meta', 'link', 'style', 'script',
         'iframe', 'object', 'embed', 'applet', 'svg', 'audio', 'video'
@@ -180,7 +180,13 @@ def list_games(cursor: mysql.connector.cursor.MySQLCursor) -> None:
 def activate_game(cursor: mysql.connector.cursor.MySQLCursor,
                   conn: mysql.connector.connection.MySQLConnection,
                   game_id: int) -> None:
-    """Sets the specified game to active and retires all others."""
+    """Sets the specified game to active and retires all others.
+
+    Args:
+        cursor: Active database cursor.
+        conn: Active database connection.
+        game_id: Database ID of the game to activate.
+    """
     # Validate game exists
     cursor.execute("SELECT id, title FROM games WHERE id = %s", (game_id, ))
     game = typing.cast(tuple[int, str] | None, cursor.fetchone())
@@ -202,7 +208,11 @@ def activate_game(cursor: mysql.connector.cursor.MySQLCursor,
 def upload_summary(cursor: mysql.connector.cursor.MySQLCursor,
                    conn: mysql.connector.connection.MySQLConnection,
                    game_id: int, file_path: str) -> None:
-    """Validates and uploads an HTML summary fragment to the specified game."""
+    """Validates and uploads an HTML summary fragment to the specified game.
+
+    Exits with status 1 if the game is missing, the file cannot be read,
+    or HTML validation fails.
+    """
     # Check if game exists
     cursor.execute("SELECT id, title FROM games WHERE id = %s", (game_id, ))
     game = typing.cast(tuple[int, str] | None, cursor.fetchone())
@@ -328,8 +338,12 @@ def send_via_gmail_api(credentials_path: str, to_email: str, subject: str,
 
 def email_summary(cursor: mysql.connector.cursor.MySQLCursor, game_id: int,
                   config_path: str) -> None:
-    """Sends the end-of-month game summary to the mailing list specified in config.ini."""
-    # 1. Fetch game summary, title, and start_time from database
+    """Sends the end-of-month game summary to the configured mailing list.
+
+    Skips API dispatch when `APP_ENV=testing` and exits with status 1 on
+    missing game/summary data or mail delivery errors.
+    """
+    # Fetch game summary, title, and start_time from database
     cursor.execute(
         "SELECT title, summary, start_time FROM games WHERE id = %s",
         (game_id, ))
@@ -534,7 +548,17 @@ def generate_next_preview_game(
         cursor: mysql.connector.cursor.MySQLCursor,
         conn: mysql.connector.connection.MySQLConnection,
         target_date: tuple[int, int], dry_run: bool) -> tuple[int, str]:
-    """Checks and seeds the preview game for the upcoming month."""
+    """Checks and seeds the preview game for the upcoming month using grid generation.
+
+    Args:
+        cursor: Active database cursor.
+        conn: Active database connection.
+        target_date: Target `(year, month)` tuple for the preview game.
+        dry_run: When True, simulates generation without DB writes.
+
+    Returns:
+        tuple[int, str]: `(preview_game_id, preview_title)`.
+    """
     next_year, next_month = target_date
     next_games = get_games_for_month(cursor, next_year, next_month)
     if next_games:
@@ -634,7 +658,8 @@ def execute_rollover(cursor: mysql.connector.cursor.MySQLCursor,
         conn (mysql.connector.connection.MySQLConnection): Active database connection.
         config_path (str): Path to backend/config.ini.
         dry_run (bool): When True, simulates actions without database or email side effects.
-        overrides (dict[str, int | None] | None): Optional year, month, and count overrides.
+        overrides (dict[str, int | None] | None): Optional `year` and `month` overrides
+            (`count` is accepted for compatibility and ignored under grid generation).
     """
     game_config = load_game_config(config_path)
     tz_str = game_config.get('timezone', 'America/New_York')
@@ -757,7 +782,9 @@ def main() -> None:
     parser.add_argument(
         '--count',
         type=int,
-        help="Optional override dashpoint count for preview game generation")
+        help=
+        "Optional dashpoint count override (currently ignored; rollover uses grid)"
+    )
     args = parser.parse_args()
 
     if (not args.list and args.activate is None and args.upload_summary is None

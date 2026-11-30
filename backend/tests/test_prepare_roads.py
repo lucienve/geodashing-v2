@@ -498,7 +498,7 @@ def test_download_planet_rejects_incomplete_and_never_caches(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verifies incomplete download (size mismatch or .aria2 file) fails and is not cached."""
+    """Verifies incomplete download (size mismatch) fails and is not cached."""
     dest_pbf = tmp_path / 'planet-latest.osm.pbf'
     monkeypatch.setattr(backend.scripts.prepare_roads,
                         '_check_gcs_planet_cache', lambda *a, **kw: None)
@@ -796,7 +796,7 @@ def test_process_osm_pbf_to_gpkg_uploads_filtered_checkpoint(
 
 def test_submit_roads_batch_job_force_flag_injection(
     tmp_path: pathlib.Path, ) -> None:
-    """Verifies submit_roads_batch_job.sh handles --force and unknown arguments correctly."""
+    """Verifies unknown-flag rejection and the --force JSON command injection logic."""
     repo_root = pathlib.Path(__file__).resolve().parent.parent.parent
     script_path = repo_root / 'backend' / 'scripts' / 'submit_roads_batch_job.sh'
 
@@ -860,8 +860,9 @@ def test_process_osm_pbf_to_gpkg_prefiltered_input_skips_osmium(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verifies that pre-filtered input PBF bypasses osmium and preserves file
-    when delete_input=False.
+    """Verifies pre-filtered input PBF bypasses osmium.
+
+    Also verifies the pre-filtered file is preserved when delete_input=False.
     """
     work_dir = tmp_path / 'work'
     work_dir.mkdir()

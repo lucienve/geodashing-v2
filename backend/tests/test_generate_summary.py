@@ -43,7 +43,7 @@ def test_parse_photos_json() -> None:
 @unittest.mock.patch("backend.scripts.generate_summary.urllib.request.urlopen",
                      autospec=True)
 def test_construct_new_data(mock_urlopen: unittest.mock.MagicMock) -> None:
-    """Test constructing the final prompt string."""
+    """Test constructing the multimodal content item list (`list[ContentItem]`)."""
     scores = [("player1", 100), ("player2", 50)]
     logs: list[backend.scripts.generate_summary.LogEntry] = [{
         'dp_id':
