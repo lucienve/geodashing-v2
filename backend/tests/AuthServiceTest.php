@@ -239,4 +239,46 @@ class AuthServiceTest extends TestCase
         $this->assertEquals('lucien@example.com', $result['email']);
         $this->assertTrue($result['subscribe_group']);
     }
+
+    /**
+     * Verifies resetPassword rejects passwords shorter than 6 characters cleanly.
+     */
+    #[Test]
+    public function resetPasswordRejectsPasswordsUnderSixCharacters(): void
+    {
+        $this->pdoMock = $this->createMock(PDO::class);
+        $this->authService = $this->createAuthServiceWithPdo($this->pdoMock);
+        $this->pdoMock->expects($this->never())->method('prepare');
+
+        $result = $this->authService->resetPassword('valid_token', '12345');
+
+        $this->assertEquals('error', $result['status']);
+        $this->assertEquals('Password must be at least 6 characters.', $result['message']);
+    }
+
+    /**
+     * Verifies resetPassword accepts an exact 6-character password and updates DB.
+     */
+    #[Test]
+    public function resetPasswordAcceptsExactlySixCharacterPassword(): void
+    {
+        $this->pdoMock = $this->createMock(PDO::class);
+        $this->authService = $this->createAuthServiceWithPdo($this->pdoMock);
+
+        $selectStmt = $this->createStub(PDOStatement::class);
+        $selectStmt->method('execute')->willReturn(true);
+        $selectStmt->method('fetch')->willReturn(['id' => 7]);
+
+        $updateStmt = $this->createStub(PDOStatement::class);
+        $updateStmt->method('execute')->willReturn(true);
+
+        $this->pdoMock->expects($this->exactly(2))
+            ->method('prepare')
+            ->willReturnOnConsecutiveCalls($selectStmt, $updateStmt);
+
+        $result = $this->authService->resetPassword('valid_token', '123456');
+
+        $this->assertEquals('success', $result['status']);
+        $this->assertEquals('Password updated. You may now login.', $result['message']);
+    }
 }

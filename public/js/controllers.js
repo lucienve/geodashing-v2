@@ -2917,7 +2917,7 @@ document.addEventListener('routeLoaded', (e) => {
         } catch (_err) {
           statusDiv.innerHTML = `<div class="alert alert-error">[-] System error.</div>`;
           submitBtn.disabled = false;
-          submitBtn.innerText = 'COMMIT REVISION';
+          submitBtn.innerText = 'SAVE EDITS';
         }
       });
     }

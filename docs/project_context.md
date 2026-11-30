@@ -3050,3 +3050,47 @@ geographic games where they are tasked with reaching randomly generated
     and renumbered duplicate milestones sequentially (`87`–`109`).
   - Fixed a typo in
     [`.agents/rules/geodashing_rules.md`](../.agents/rules/geodashing_rules.md).
+
+### 110. Documentation & Comment Audit (Phases 2–4) & Non-Doc Bug Fixes (Phase 5)
+
+- **Code Comment & Docstring Audits (Phases 2–4)**:
+  - Audited and updated SQL/Apache/PHP PHPDoc comments (`schema.sql`,
+    `public/.htaccess`, `backend/session.php`, `backend/scripts/`,
+    `backend/services/`, `public/api/`, `backend/tests/`, `e2e/router.php`),
+    Python docstrings/CLI help and batch runner scripts (`backend/scripts/*.py`,
+    `Dockerfile.prepare_roads`, `submit_{roads,water}_batch_job.sh`,
+    `backend/tests/test_*.py`), and frontend/E2E/Terraform documentation
+    (`public/templates/`, `public/js/`, `public/css/`, `e2e/`,
+    `terraform/main.tf`).
+- **Pipeline, Rollover, Auth, UI & Tooling Fixes (Phase 5)**:
+  - [`backend/scripts/prepare_roads.py`](../backend/scripts/prepare_roads.py):
+    Stripped surrounding quotes from `GCS_MAP_DATA_BUCKET_NAME` with fallback to
+    `DEFAULT_MAP_BUCKET_NAME`, covered by
+    [`backend/tests/test_prepare_roads.py`](../backend/tests/test_prepare_roads.py).
+  - [`backend/scripts/prepare_water.py`](../backend/scripts/prepare_water.py):
+    Wired `--force` / `force=True` through all 4 local and GCS cache/freshness
+    guards (`fetch_or_cache_land_polygons_zip`, `_resolve_water_source_pbf`, and
+    `fetch_or_cache_planet_pbf`), covered by
+    [`backend/tests/test_prepare_water.py`](../backend/tests/test_prepare_water.py).
+  - [`backend/scripts/game_utils.py`](../backend/scripts/game_utils.py): Removed
+    dead `DEFAULT_DASHPOINT_COUNT` / `--count` rollover options (while keeping
+    `generate_game.py --count` intact) and synced
+    [`backend/config.ini.example`](../backend/config.ini.example),
+    [`docs/admin_guide.md`](admin_guide.md),
+    [`docs/game_rollover.md`](game_rollover.md), and
+    [`backend/tests/test_game_utils.py`](../backend/tests/test_game_utils.py).
+  - [`backend/services/AuthService.php`](../backend/services/AuthService.php):
+    Fixed `resetPassword()` error message to
+    `"Password must be at least 6 characters."`, with boundary tests added in
+    [`backend/tests/AuthServiceTest.php`](../backend/tests/AuthServiceTest.php).
+  - [`public/js/controllers.js`](../public/js/controllers.js) &
+    [`public/templates/edit.html`](../public/templates/edit.html): Aligned the
+    `#edit` catch-block button reset label to `'SAVE EDITS'` and added
+    `maxlength="10000"` to `#edit-notes`.
+  - [`e2e/lighthouse.spec.js`](../e2e/lighthouse.spec.js),
+    [`package.json`](../package.json), & [`pyproject.toml`](../pyproject.toml):
+    Updated the Lighthouse dashpoint URL to seeded `GD001-AAAA`, cleaned unused
+    `package.json` `main`/`directories.test` fields, included
+    [`playwright.config.js`](../playwright.config.js) in ESLint/Prettier
+    scripts, and moved `pytest-xdist` into `[dependency-groups].dev` with
+    refreshed `uv.lock`.

@@ -175,7 +175,7 @@ def fetch_or_cache_land_polygons_zip(
     Raises:
         RuntimeError: If download or verification fails.
     """
-    if os.path.exists(dest_path) and verify_land_zip(dest_path):
+    if not force and os.path.exists(dest_path) and verify_land_zip(dest_path):
         return dest_path
 
     os.makedirs(os.path.dirname(os.path.abspath(dest_path)), exist_ok=True)
@@ -869,7 +869,7 @@ def _parse_cli_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         '--force',
         action='store_true',
-        help="Bypass GCS fresh-output and land-polygons GCS cache checks",
+        help="Bypass local and GCS cache/freshness checks to rebuild fresh",
     )
     return parser.parse_args(argv)
 
@@ -878,10 +878,10 @@ def _resolve_water_source_pbf(args: argparse.Namespace,
                               scratch_dir: str) -> str:
     """Resolves or prepares the filtered water PBF file."""
     filtered_pbf = os.path.join(scratch_dir, 'filtered_water.osm.pbf')
-    if os.path.exists(filtered_pbf):
+    if not args.force and os.path.exists(filtered_pbf):
         return filtered_pbf
 
-    if args.upload_gcs and fetch_cached_filtered_water_pbf(
+    if not args.force and args.upload_gcs and fetch_cached_filtered_water_pbf(
             filtered_pbf,
             args.gcs_bucket,
             credentials_path=args.credentials,
@@ -889,11 +889,13 @@ def _resolve_water_source_pbf(args: argparse.Namespace,
         return filtered_pbf
 
     input_pbf = args.input
-    if not os.path.exists(input_pbf) and args.download_planet_osm:
+    if (args.force
+            or not os.path.exists(input_pbf)) and args.download_planet_osm:
         input_pbf = backend.scripts.prepare_roads.fetch_or_cache_planet_pbf(
             input_pbf,
             bucket_name=args.gcs_bucket,
             credentials_path=args.credentials,
+            force=args.force,
         )
 
     bucket = args.gcs_bucket if args.upload_gcs else None

@@ -10,7 +10,6 @@ dependencies = [
     "google-genai>=3.1.0",
     "mysql-connector-python>=26.7.0",
     "numpy>=2.5.2",
-    "pytest-xdist>=3.8.0",
     "shapely>=2.1.2",
 ]
 
@@ -22,6 +21,7 @@ dev = [
     "pylint>=4.0.7",
     "pyright>=1.1.411",
     "pytest>=9.1.1",
+    "pytest-xdist>=3.8.0",
     "yapf>=0.43.0",
 ]
 

@@ -268,7 +268,7 @@ class AuthService
     public function resetPassword(string $token, string $newPassword): array
     {
         if (strlen($newPassword) < 6) {
-            return ["status" => "error", "message" => "Password must exceed 6 characters."];
+            return ["status" => "error", "message" => "Password must be at least 6 characters."];
         }
 
         try {

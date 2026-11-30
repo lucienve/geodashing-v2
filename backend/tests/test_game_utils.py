@@ -343,14 +343,12 @@ class TestRolloverCLI(unittest.TestCase):
                                  autospec=True):
             config = backend.scripts.game_utils.load_game_config(
                 "nonexistent.ini")
-            self.assertEqual(config['default_dashpoint_count'], 35000)
             self.assertEqual(config['timezone'], "America/New_York")
             self.assertTrue(config['send_turnover_announcement'])
 
     def test_load_game_config_parsed(self) -> None:
         """Loading config with explicit [game] section should parse values properly."""
         config_text = ("[game]\n"
-                       "DEFAULT_DASHPOINT_COUNT = 40000\n"
                        "TIMEZONE = America/Chicago\n"
                        "SEND_TURNOVER_ANNOUNCEMENT = false\n")
         with unittest.mock.patch("backend.scripts.game_utils.os.path.exists",
@@ -358,7 +356,6 @@ class TestRolloverCLI(unittest.TestCase):
                                  autospec=True), \
              unittest.mock.patch("builtins.open", unittest.mock.mock_open(read_data=config_text)):
             config = backend.scripts.game_utils.load_game_config("dummy.ini")
-            self.assertEqual(config['default_dashpoint_count'], 40000)
             self.assertEqual(config['timezone'], "America/Chicago")
             self.assertFalse(config['send_turnover_announcement'])
 
@@ -524,7 +521,6 @@ class TestRolloverCLI(unittest.TestCase):
             mock_load_cfg: unittest.mock.MagicMock) -> None:
         """Full rollover execution orchestrates activation, generation, and announcement."""
         mock_load_cfg.return_value = {
-            'default_dashpoint_count': 35000,
             'timezone': 'America/New_York',
             'send_turnover_announcement': True
         }
@@ -538,7 +534,6 @@ class TestRolloverCLI(unittest.TestCase):
                                                     overrides={
                                                         "year": 2026,
                                                         "month": 8,
-                                                        "count": 35000
                                                     })
 
         mock_activate.assert_called_once_with(self.mock_cursor, self.mock_conn,
@@ -565,7 +560,6 @@ class TestRolloverCLI(unittest.TestCase):
             mock_load_cfg: unittest.mock.MagicMock) -> None:
         """If email dispatch fails, execute_rollover must re-raise the exception."""
         mock_load_cfg.return_value = {
-            'default_dashpoint_count': 35000,
             'timezone': 'America/New_York',
             'send_turnover_announcement': True
         }
@@ -581,7 +575,6 @@ class TestRolloverCLI(unittest.TestCase):
                                                         overrides={
                                                             "year": 2026,
                                                             "month": 8,
-                                                            "count": 35000
                                                         })
         self.assertIn("SMTP connection timeout", str(ctx.exception))
 
@@ -598,8 +591,7 @@ class TestRolloverCLI(unittest.TestCase):
                                   rollover=True,
                                   dry_run=True,
                                   year=2026,
-                                  month=8,
-                                  count=35000)
+                                  month=8)
         backend.scripts.game_utils.execute_cli_actions(self.mock_cursor,
                                                        self.mock_conn, args,
                                                        "dummy.ini")
@@ -610,5 +602,4 @@ class TestRolloverCLI(unittest.TestCase):
                                                    overrides={
                                                        "year": 2026,
                                                        "month": 8,
-                                                       "count": 35000
                                                    })

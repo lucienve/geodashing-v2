@@ -595,3 +595,133 @@ def test_build_spatial_filter_gpkg_wiring(tmp_path: pathlib.Path) -> None:
                                                                  bbox=(0, 0,
                                                                        10, 10))
     assert isinstance(sf_bbox, backend.scripts.prepare_water.SpatialFilter)
+
+
+def test_fetch_land_polygons_zip_force_bypasses_local_and_gcs(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verifies force=True ignores an existing local zip and GCS cache."""
+    zip_path = tmp_path / 'land-polygons.zip'
+    zip_path.write_bytes(b'old_local_zip')
+
+    def fake_verify(path: str, expected_size: int = 0) -> bool:
+        del expected_size
+        return os.path.exists(path)
+
+    gcs_checked = False
+
+    def fake_check_gcs(*_args: object, **_kwargs: object) -> int | None:
+        nonlocal gcs_checked
+        gcs_checked = True
+        return 123
+
+    downloaded = False
+
+    def fake_urlretrieve(url: str, filename: str) -> tuple[str, None]:
+        del url
+        nonlocal downloaded
+        downloaded = True
+        pathlib.Path(filename).write_bytes(b'fresh_remote_zip')
+        return filename, None
+
+    monkeypatch.setattr(backend.scripts.prepare_water.shutil, 'which',
+                        lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(backend.scripts.prepare_water, 'verify_land_zip',
+                        fake_verify)
+    monkeypatch.setattr(backend.scripts.prepare_roads,
+                        'check_gcs_object_cache', fake_check_gcs)
+    monkeypatch.setattr(backend.scripts.prepare_water.urllib.request,
+                        'urlretrieve', fake_urlretrieve)
+    monkeypatch.setattr(backend.scripts.prepare_roads, 'upload_roads_to_gcs',
+                        lambda *_args, **_kwargs: None)
+
+    result = backend.scripts.prepare_water.fetch_or_cache_land_polygons_zip(
+        str(zip_path),
+        bucket_name='test-bucket',
+        force=True,
+    )
+
+    assert result == str(zip_path)
+    assert downloaded
+    assert not gcs_checked
+    assert zip_path.read_bytes() == b'fresh_remote_zip'
+
+
+def test_main_force_bypasses_all_water_caches(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verifies --force bypasses filtered PBF caches and forces planet PBF fetch."""
+    work_dir = tmp_path / 'work'
+    work_dir.mkdir()
+    input_pbf = tmp_path / 'planet.osm.pbf'
+    input_pbf.write_bytes(b'existing_raw_pbf')
+    filtered_pbf = work_dir / 'filtered_water.osm.pbf'
+    filtered_pbf.write_bytes(b'existing_filtered_pbf')
+    output_gpkg = work_dir / 'world_osm_water.gpkg'
+    land_zip = tmp_path / 'land.zip'
+
+    filtered_cache_checked = False
+    planet_force_calls: list[bool] = []
+    osmium_ran = False
+
+    def fake_fetch_filtered(*_args: object, **_kwargs: object) -> bool:
+        nonlocal filtered_cache_checked
+        filtered_cache_checked = True
+        return True
+
+    def fake_fetch_planet(
+        dest: str,
+        bucket_name: str = '',
+        credentials_path: str | None = None,
+        force: bool = False,
+    ) -> str:
+        del bucket_name, credentials_path
+        planet_force_calls.append(force)
+        return dest
+
+    def fake_filter_water(
+        _inp: str,
+        out_pbf: str,
+        delete_input: bool = False,
+        bucket_name: str | None = None,
+        credentials_path: str | None = None,
+    ) -> str:
+        del delete_input, bucket_name, credentials_path
+        nonlocal osmium_ran
+        osmium_ran = True
+        return out_pbf
+
+    monkeypatch.setattr(backend.scripts.prepare_roads,
+                        'check_gcs_object_cache', lambda *_a, **_k: 999)
+    monkeypatch.setattr(backend.scripts.prepare_water,
+                        'fetch_or_cache_land_polygons_zip',
+                        lambda dest, **_k: str(dest))
+    monkeypatch.setattr(backend.scripts.prepare_water,
+                        'fetch_cached_filtered_water_pbf', fake_fetch_filtered)
+    monkeypatch.setattr(backend.scripts.prepare_roads,
+                        'fetch_or_cache_planet_pbf', fake_fetch_planet)
+    monkeypatch.setattr(backend.scripts.prepare_water,
+                        'filter_planet_water_pbf', fake_filter_water)
+    monkeypatch.setattr(backend.scripts.prepare_water,
+                        'extract_osm_water_and_land', lambda *_a, **_k: None)
+    monkeypatch.setattr(backend.scripts.prepare_roads, 'upload_roads_to_gcs',
+                        lambda *_a, **_k: None)
+
+    rc = backend.scripts.prepare_water.main([
+        '--input',
+        str(input_pbf),
+        '--output',
+        str(output_gpkg),
+        '--land-zip',
+        str(land_zip),
+        '--upload-gcs',
+        '--download-planet-osm',
+        '--force',
+    ])
+
+    assert rc == 0
+    assert not filtered_cache_checked
+    assert planet_force_calls == [True]
+    assert osmium_ran

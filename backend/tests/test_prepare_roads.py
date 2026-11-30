@@ -896,3 +896,72 @@ def test_process_osm_pbf_to_gpkg_prefiltered_input_skips_osmium(
     assert not osmium_called
     assert ogr_called
     assert filtered_pbf.exists()
+
+
+@pytest.mark.parametrize(
+    'config_line,expected_bucket',
+    [
+        ('GCS_MAP_DATA_BUCKET_NAME = "custom-map-bucket"\n',
+         'custom-map-bucket'),
+        ("GCS_MAP_DATA_BUCKET_NAME = 'single-quoted-bucket'\n",
+         'single-quoted-bucket'),
+        ('GCS_MAP_DATA_BUCKET_NAME = ""\n',
+         backend.scripts.prepare_roads.DEFAULT_MAP_BUCKET_NAME),
+    ],
+)
+def test_main_strips_quoted_bucket_name(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    config_line: str,
+    expected_bucket: str,
+) -> None:
+    """Verifies main strips quotes around GCS_MAP_DATA_BUCKET_NAME with fallback."""
+    cfg_file = tmp_path / 'config.ini'
+    cfg_file.write_text(f'[gcs]\n{config_line}', encoding='utf-8')
+    input_pbf = tmp_path / 'planet.osm.pbf'
+    input_pbf.write_bytes(b'pbf')
+    output_gpkg = tmp_path / 'out.gpkg'
+
+    seen_buckets: list[str] = []
+
+    def fake_compile(
+        _inp: str,
+        _out: str,
+        delete_input: bool = False,
+        bucket_name: str = '',
+        credentials_path: str | None = None,
+    ) -> None:
+        del delete_input, credentials_path
+        seen_buckets.append(bucket_name)
+
+    def fake_upload(
+        _out: str,
+        bucket_name: str,
+        _cred: str | None = None,
+    ) -> None:
+        seen_buckets.append(bucket_name)
+
+    monkeypatch.setattr(backend.scripts.prepare_roads,
+                        '_check_gcs_planet_cache',
+                        lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(backend.scripts.prepare_roads,
+                        '_compile_roads_dataset', fake_compile)
+    monkeypatch.setattr(backend.scripts.prepare_roads, 'upload_roads_to_gcs',
+                        fake_upload)
+    monkeypatch.setattr(
+        'sys.argv',
+        [
+            'prepare_roads.py',
+            '--input',
+            str(input_pbf),
+            '--output',
+            str(output_gpkg),
+            '--config',
+            str(cfg_file),
+            '--upload-gcs',
+        ],
+    )
+
+    backend.scripts.prepare_roads.main()
+
+    assert seen_buckets == [expected_bucket, expected_bucket]

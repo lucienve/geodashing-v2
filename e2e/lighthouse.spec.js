@@ -100,7 +100,7 @@ test.describe('Lighthouse Audits', () => {
   });
 
   test('Dashpoint Page meets SEO and Best Practices', async () => {
-    await page.goto('http://localhost:8081/?dashpoint=GD001-001');
+    await page.goto('http://localhost:8081/?dashpoint=GD001-AAAA');
     await page.waitForTimeout(1000);
     await page.waitForLoadState('networkidle');
 

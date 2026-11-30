@@ -88,8 +88,8 @@ uv run --no-sync --no-dev python -m backend.scripts.game_utils --rollover --dry-
 # Live execution for current month
 uv run --no-sync --no-dev python -m backend.scripts.game_utils --rollover
 
-# Target a specific month or dashpoint count
-uv run --no-sync --no-dev python -m backend.scripts.game_utils --rollover --year 2026 --month 8 --count 35000
+# Target a specific month
+uv run --no-sync --no-dev python -m backend.scripts.game_utils --rollover --year 2026 --month 8
 ```
 
 In this walkthrough, we assume the date is **June 1st**. We are closing the

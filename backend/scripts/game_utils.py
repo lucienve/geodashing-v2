@@ -387,7 +387,6 @@ def email_summary(cursor: mysql.connector.cursor.MySQLCursor, game_id: int,
 def load_game_config(config_path: str) -> dict[str, typing.Any]:
     """Reads game configuration parameters from config.ini."""
     default_config: dict[str, typing.Any] = {
-        'default_dashpoint_count': 35000,
         'timezone': 'America/New_York',
         'send_turnover_announcement': True
     }
@@ -399,8 +398,6 @@ def load_game_config(config_path: str) -> dict[str, typing.Any]:
 
     if 'game' in config:
         game_sec = config['game']
-        default_config['default_dashpoint_count'] = game_sec.getint(
-            'DEFAULT_DASHPOINT_COUNT', fallback=35000)
         default_config['timezone'] = game_sec.get(
             'TIMEZONE', fallback='America/New_York').strip('"\'')
         default_config['send_turnover_announcement'] = game_sec.getboolean(
@@ -658,8 +655,7 @@ def execute_rollover(cursor: mysql.connector.cursor.MySQLCursor,
         conn (mysql.connector.connection.MySQLConnection): Active database connection.
         config_path (str): Path to backend/config.ini.
         dry_run (bool): When True, simulates actions without database or email side effects.
-        overrides (dict[str, int | None] | None): Optional `year` and `month` overrides
-            (`count` is accepted for compatibility and ignored under grid generation).
+        overrides (dict[str, int | None] | None): Optional `year` and `month` overrides.
     """
     game_config = load_game_config(config_path)
     tz_str = game_config.get('timezone', 'America/New_York')
@@ -733,7 +729,6 @@ def execute_cli_actions(cursor: mysql.connector.cursor.MySQLCursor,
                          overrides={
                              "year": args.year,
                              "month": args.month,
-                             "count": args.count
                          })
 
 
@@ -778,12 +773,6 @@ def main() -> None:
         '--month',
         type=int,
         help="Optional override month for rollover (defaults to current month)"
-    )
-    parser.add_argument(
-        '--count',
-        type=int,
-        help=
-        "Optional dashpoint count override (currently ignored; rollover uses grid)"
     )
     args = parser.parse_args()
 

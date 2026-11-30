@@ -73,7 +73,6 @@ REROLL_MAX_PER_PLAYER = 3
 REROLL_NOTIFICATION_EMAIL = "tracker@geodashing.org"
 
 [game]
-DEFAULT_DASHPOINT_COUNT = 35000
 TIMEZONE = "America/New_York"
 SEND_TURNOVER_ANNOUNCEMENT = true
 
@@ -213,7 +212,6 @@ admin-submitted HTML summaries.
 | `--dry-run`        | `flag` |      —      | Simulates the turnover execution without making database changes or sending emails.                                                         |
 | `--year`           | `int`  |   `YYYY`    | Optional override for the target activation year (used with `--rollover`).                                                                  |
 | `--month`          | `int`  |   `1-12`    | Optional override for the target activation month (used with `--rollover`).                                                                 |
-| `--count`          | `int`  |     `N`     | Optional dashpoint count override for preview generation (defaults to `DEFAULT_DASHPOINT_COUNT` in `config.ini`).                           |
 
 #### Automated Monthly Rollover (`--rollover`)
 
@@ -228,8 +226,8 @@ The `--rollover` command automates the end-of-month game transition at
 2. **Next Month Preview Generation**: Checks if a preview game exists for the
    upcoming month. If not, it looks up the pre-planned title from
    `data/game_titles.json` (or uses a fallback pattern), generates ~35,000
-   dashpoints using the `grid` algorithm (`60.05` km cells, ignoring `--count`),
-   and inserts the new preview game (`is_active = FALSE`).
+   dashpoints using the `grid` algorithm (`60.05` km cells), and inserts the new
+   preview game (`is_active = FALSE`).
 3. **Turnover Announcement Email**: Constructs and dispatches a multipart
    HTML/plain-text announcement email to the player mailing list
    (`MAILING_LIST_ADDRESS`) via the Gmail REST API.

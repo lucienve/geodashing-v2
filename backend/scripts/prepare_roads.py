@@ -810,9 +810,10 @@ def main() -> None:
     cfg = configparser.ConfigParser()
     if os.path.exists(args.config):
         cfg.read(args.config)
-    bucket_name = cfg.get('gcs',
-                          'GCS_MAP_DATA_BUCKET_NAME',
-                          fallback=DEFAULT_MAP_BUCKET_NAME)
+    raw_bucket = cfg.get('gcs',
+                         'GCS_MAP_DATA_BUCKET_NAME',
+                         fallback=DEFAULT_MAP_BUCKET_NAME)
+    bucket_name = raw_bucket.strip('"\'') or DEFAULT_MAP_BUCKET_NAME
     cred_path = cfg.get('mail',
                         'GOOGLE_APPLICATION_CREDENTIALS',
                         fallback=None)
