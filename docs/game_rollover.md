@@ -203,21 +203,22 @@ players from logging visits until July 1st.
 
 #### 1. Generate the Preview Game
 
-Run the game generator using the `--preview` flag. Explicitly set the title,
-target year, and target month. By default, the generator uses the `grid`
-algorithm with a 60.05 km grid size (~35,000 dashpoints globally). You can also
-explicitly select the legacy `random` algorithm or the `road-proximity`
-algorithm:
+Run the game generator using the `--preview` flag. Specify the target year and
+target month; if `--title` is omitted, `generate_game.py` automatically looks up
+the `YYYY-MM` entry in `data/game_titles.json` (exiting with an error if no
+matching title is found). You may also pass `--title` to override it. By
+default, the generator uses the `grid` algorithm with a 60.05 km grid size
+(~35,000 dashpoints globally). You can also explicitly select the legacy
+`random` algorithm or the `road-proximity` algorithm:
 
 ```bash
-# Seeding Game 15 for July 2026 in inactive preview mode (grid algorithm, default)
+# Seeding Game 15 for July 2026 in inactive preview mode (grid algorithm, title from data/game_titles.json)
 uv run --no-sync --no-dev python -m backend.scripts.generate_game \
-  --title "July 2026 Dashing Classic" \
   --year 2026 \
   --month 7 \
   --preview
 
-# Alternatively, seeding in preview mode using an explicit custom grid size
+# Alternatively, seeding in preview mode with an explicit --title override and custom grid size
 uv run --no-sync --no-dev python -m backend.scripts.generate_game \
   --title "July 2026 Dashing Classic" \
   --year 2026 \

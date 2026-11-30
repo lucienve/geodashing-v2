@@ -397,19 +397,15 @@ def load_game_config(config_path: str) -> dict[str, typing.Any]:
 
 def get_game_title(year: int, month: int, titles_path: str) -> str:
     """Resolves the game title from a JSON titles file, or constructs a standard fallback title."""
-    month_key = f"{year:04d}-{month:02d}"
-    if os.path.exists(titles_path):
-        try:
-            with open(titles_path, 'r', encoding='utf-8') as f:
-                titles_dict = json.load(f)
-                if isinstance(titles_dict, dict) and month_key in titles_dict:
-                    custom_title = str(titles_dict[month_key]).strip()
-                    if custom_title:
-                        return custom_title
-        except (json.JSONDecodeError, OSError) as e:
-            print(
-                f"Warning: Failed to parse titles file at '{titles_path}': {e}. Using fallback."
-            )
+    try:
+        custom_title = backend.scripts.generate_game.lookup_game_title(
+            year, month, titles_path)
+        if custom_title:
+            return custom_title
+    except FileNotFoundError:
+        pass
+    except RuntimeError as e:
+        print(f"Warning: {e}. Using fallback.")
 
     month_name = calendar.month_name[month]
     return f"{month_name} {year} Dashing Classic"

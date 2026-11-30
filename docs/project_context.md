@@ -2983,3 +2983,28 @@ geographic games where they are tasked with reaching randomly generated
     redirect round-trips, self-reaction prohibition, multi-reaction persistence,
     mobile popover layout without horizontal overflow, and `#profile` opt-out
     hiding/preservation.
+
+### 106. Optional `generate_game.py` Title Resolution via `game_titles.json`
+
+- **Shared Title Lookup & Fail-Fast CLI Validation**:
+  - Added `lookup_game_title()`, `_resolve_target_month()`, and
+    `resolve_game_title()` in
+    [`backend/scripts/generate_game.py`](../backend/scripts/generate_game.py)
+    and made `-t` / `--title` optional (`default=None`).
+  - When `--title` is omitted, `generate_game.py` resolves the target
+    `(year, month)` and looks up the `YYYY-MM` entry in
+    [`data/game_titles.json`](../data/game_titles.json) before water dataset
+    loading or dashpoint generation, exiting with code `1` if no entry exists or
+    if the file is missing/invalid.
+  - Updated `get_game_title()` in
+    [`backend/scripts/game_utils.py`](../backend/scripts/game_utils.py) to
+    delegate JSON lookup to `lookup_game_title()` while preserving `--rollover`
+    fallback title behavior.
+- **Tests & Documentation**:
+  - Added unit and CLI tests in
+    [`backend/tests/test_generate_game.py`](../backend/tests/test_generate_game.py)
+    for JSON lookup, explicit `--title` overrides, missing-title fail-fast
+    exits, and date range validation.
+  - Updated [`docs/admin_guide.md`](admin_guide.md) and
+    [`docs/game_rollover.md`](game_rollover.md) to reflect optional `--title`
+    lookup and remove the outdated 40-character limit note.

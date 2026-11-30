@@ -78,14 +78,14 @@ database.
 - **Execution Command**:
 
   ```bash
-  uv run python -m backend.scripts.generate_game -t "Game Title" [options]
+  uv run python -m backend.scripts.generate_game [options]
   ```
 
 #### Command Line Arguments (`generate_game.py`)
 
 | Flag | Long Form      |  Type   | Description                                                                                                                                 |
 | :--- | :------------- | :-----: | :------------------------------------------------------------------------------------------------------------------------------------------ |
-| `-t` | `--title`      |  `str`  | **Required.** Brief descriptive title of the game (maximum 40 characters).                                                                  |
+| `-t` | `--title`      |  `str`  | Optional game title override. When omitted, looks up `YYYY-MM` in `data/game_titles.json` and exits with an error if no entry exists.       |
 | `-c` | `--count`      |  `int`  | Total number of dashpoints to randomly distribute globally under `--algorithm random`. Defaults to `35000`.                                 |
 | `-m` | `--month`      |  `int`  | Optional month (1–12) for the game schedule. Defaults to the current month.                                                                 |
 | `-y` | `--year`       |  `int`  | Optional year for the game schedule. Defaults to the current year.                                                                          |

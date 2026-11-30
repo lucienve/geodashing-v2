@@ -4,6 +4,7 @@ import argparse
 import calendar
 import datetime
 import itertools
+import json
 import math
 import os
 import sys
@@ -245,6 +246,64 @@ def generate_valid_sequence_id(start_index: int,
         if seq not in blocklist:
             return seq, current + 1
         current += 1
+
+
+def lookup_game_title(year: int, month: int, titles_path: str) -> str | None:
+    """Looks up a pre-configured YYYY-MM game title from a JSON file."""
+    if not os.path.exists(titles_path):
+        raise FileNotFoundError(f"Game titles file not found at {titles_path}")
+    try:
+        with open(titles_path, 'r', encoding='utf-8') as f:
+            titles_dict = json.load(f)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise RuntimeError(
+            f"Failed to read game titles file at '{titles_path}': {e}") from e
+
+    if not isinstance(titles_dict, dict):
+        raise RuntimeError(
+            f"Invalid game titles format in '{titles_path}': expected a JSON object."
+        )
+
+    month_key = f"{year:04d}-{month:02d}"
+    if month_key in titles_dict:
+        raw_title = titles_dict[month_key]
+        if isinstance(raw_title, str) and raw_title.strip():
+            return raw_title.strip()
+    return None
+
+
+def _resolve_target_month(year: int | None,
+                          month: int | None) -> tuple[int, int]:
+    """Resolves and validates the target (year, month) for game generation."""
+    now = datetime.datetime.now()
+    target_year = year if year is not None else now.year
+    target_month = month if month is not None else now.month
+
+    if not datetime.MINYEAR <= target_year <= datetime.MAXYEAR:
+        raise ValueError(
+            f"Year must be between {datetime.MINYEAR} and {datetime.MAXYEAR}, "
+            f"got {target_year}.")
+    if not 1 <= target_month <= 12:
+        raise ValueError(
+            f"Month must be between 1 and 12, got {target_month}.")
+    return target_year, target_month
+
+
+def resolve_game_title(title: str | None, year: int, month: int,
+                       titles_path: str) -> str:
+    """Resolves the game title from an explicit override or the titles JSON file."""
+    if title is not None:
+        stripped = title.strip()
+        if not stripped:
+            raise ValueError(
+                "Game title provided via --title cannot be empty.")
+        return stripped
+
+    found_title = lookup_game_title(year, month, titles_path)
+    if found_title is None:
+        raise ValueError(f"No --title specified and no title entry found for "
+                         f"{year:04d}-{month:02d} in {titles_path}.")
+    return found_title
 
 
 def initialize_new_game(cursor: mysql.connector.cursor.MySQLCursor,
@@ -673,8 +732,11 @@ def main() -> None:
         '-t',
         '--title',
         type=str,
-        required=True,
-        help="Brief descriptive title of the game (max 40 chars)")
+        default=None,
+        help=
+        ("Brief descriptive title of the game. If omitted, looks up "
+         "YYYY-MM in data/game_titles.json and exits with an error if not found."
+         ))
     parser.add_argument(
         '-m',
         '--month',
@@ -728,6 +790,12 @@ def main() -> None:
     bad_words_path = os.path.join(current_dir, '../../data/bad_words.txt')
 
     try:
+        target_year, target_month = _resolve_target_month(
+            args.year, args.month)
+        game_title = resolve_game_title(
+            args.title, target_year, target_month,
+            os.path.join(current_dir, '../../data/game_titles.json'))
+
         water_path = backend.scripts.prepare_water.resolve_water_gpkg(
             args.water_gpkg, config_path=config_path)
 
@@ -755,10 +823,10 @@ def main() -> None:
         # 2. Upload to MySQL
         seed_database(points,
                       config_path,
-                      args.title,
+                      game_title,
                       bad_words_path,
-                      year=args.year,
-                      month=args.month,
+                      year=target_year,
+                      month=target_month,
                       is_preview=args.preview)
 
     except (FileNotFoundError, RuntimeError, ValueError) as e:

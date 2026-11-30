@@ -1,6 +1,8 @@
 """Tests for the Geodashing V2 point generator script."""
 
 import datetime
+import json
+import pathlib
 import unittest.mock
 import geopandas as gpd
 import mysql.connector.cursor
@@ -9,6 +11,7 @@ import shapely.geometry
 
 import backend.scripts.generate_game
 import backend.scripts.prepare_roads
+import backend.scripts.prepare_water
 
 
 def test_generate_spherical_points() -> None:
@@ -621,3 +624,164 @@ def test_generate_road_proximity_dashpoints(
     for pt in points:
         dist_deg = road_line.distance(pt)
         assert dist_deg <= 0.001
+
+
+def test_lookup_game_title(tmp_path: pathlib.Path) -> None:
+    """Verifies JSON title lookup, missing entries, and malformed file handling."""
+    titles_file = tmp_path / "game_titles.json"
+    titles_file.write_text(
+        json.dumps({
+            "_prompt": "Header metadata",
+            "2027-01": "  Satellites and Questionable Footwear  ",
+            "2027-02": "   ",
+            "2027-03": None,
+            "2027-04": 123,
+        }),
+        encoding="utf-8",
+    )
+
+    assert backend.scripts.generate_game.lookup_game_title(
+        2027, 1, str(titles_file)) == "Satellites and Questionable Footwear"
+    assert backend.scripts.generate_game.lookup_game_title(
+        2027, 2, str(titles_file)) is None
+    assert backend.scripts.generate_game.lookup_game_title(
+        2027, 3, str(titles_file)) is None
+    assert backend.scripts.generate_game.lookup_game_title(
+        2027, 4, str(titles_file)) is None
+    assert backend.scripts.generate_game.lookup_game_title(
+        2027, 12, str(titles_file)) is None
+
+    with pytest.raises(FileNotFoundError):
+        backend.scripts.generate_game.lookup_game_title(
+            2027, 1, str(tmp_path / "missing.json"))
+
+    malformed_file = tmp_path / "malformed.json"
+    malformed_file.write_text("{not valid json", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Failed to read game titles file"):
+        backend.scripts.generate_game.lookup_game_title(
+            2027, 1, str(malformed_file))
+
+    non_utf8_file = tmp_path / "non_utf8.json"
+    non_utf8_file.write_bytes(b"\xff\xfe\xfd")
+    with pytest.raises(RuntimeError, match="Failed to read game titles file"):
+        backend.scripts.generate_game.lookup_game_title(
+            2027, 1, str(non_utf8_file))
+
+    array_file = tmp_path / "array.json"
+    array_file.write_text("[]", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="expected a JSON object"):
+        backend.scripts.generate_game.lookup_game_title(
+            2027, 1, str(array_file))
+
+
+def test_resolve_game_title(tmp_path: pathlib.Path) -> None:
+    """Verifies explicit overrides, JSON fallback lookup, and missing-title errors."""
+    missing_path = str(tmp_path / "missing.json")
+    assert backend.scripts.generate_game.resolve_game_title(
+        "  Explicit Title  ", 2027, 1, missing_path) == "Explicit Title"
+
+    with pytest.raises(ValueError, match="cannot be empty"):
+        backend.scripts.generate_game.resolve_game_title(
+            "   ", 2027, 1, missing_path)
+
+    titles_file = tmp_path / "game_titles.json"
+    titles_file.write_text(
+        json.dumps({"2027-01": "Satellites and Questionable Footwear"}),
+        encoding="utf-8",
+    )
+
+    assert backend.scripts.generate_game.resolve_game_title(
+        None, 2027, 1,
+        str(titles_file)) == "Satellites and Questionable Footwear"
+
+    with pytest.raises(ValueError, match="No --title specified"):
+        backend.scripts.generate_game.resolve_game_title(
+            None, 2099, 12, str(titles_file))
+
+
+def test_main_cli_title_resolution(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verifies CLI title resolution from game_titles.json and fail-fast error paths."""
+    mock_seed = unittest.mock.create_autospec(
+        backend.scripts.generate_game.seed_database)
+    mock_resolve_water = unittest.mock.create_autospec(
+        backend.scripts.prepare_water.resolve_water_gpkg,
+        return_value='resolved_water.gpkg')
+    mock_grid = unittest.mock.create_autospec(
+        backend.scripts.generate_game.generate_grid_dashpoints,
+        return_value=[shapely.geometry.Point(0, 0)])
+
+    monkeypatch.setattr('backend.scripts.generate_game.seed_database',
+                        mock_seed)
+    monkeypatch.setattr('backend.scripts.prepare_water.resolve_water_gpkg',
+                        mock_resolve_water)
+    monkeypatch.setattr(
+        'backend.scripts.generate_game.generate_grid_dashpoints', mock_grid)
+
+    # 1. Omitting --title resolves from data/game_titles.json
+    monkeypatch.setattr(
+        'sys.argv',
+        ['generate_game.py', '--year', '2027', '--month', '1', '--preview'])
+    backend.scripts.generate_game.main()
+    mock_grid.assert_called_once_with(
+        grid_size_km=backend.scripts.generate_game.DEFAULT_GRID_SIZE_KM,
+        water_gpkg_path='resolved_water.gpkg')
+    mock_seed.assert_called_once_with(
+        [shapely.geometry.Point(0, 0)],
+        unittest.mock.ANY,
+        'Satellites and Questionable Footwear',
+        unittest.mock.ANY,
+        year=2027,
+        month=1,
+        is_preview=True,
+    )
+
+    # 2. Explicit --title overrides data/game_titles.json
+    mock_seed.reset_mock()
+    mock_grid.reset_mock()
+    mock_resolve_water.reset_mock()
+    monkeypatch.setattr('sys.argv', [
+        'generate_game.py', '--title', 'Custom Override', '--year', '2027',
+        '--month', '1'
+    ])
+    backend.scripts.generate_game.main()
+    mock_seed.assert_called_once_with(
+        [shapely.geometry.Point(0, 0)],
+        unittest.mock.ANY,
+        'Custom Override',
+        unittest.mock.ANY,
+        year=2027,
+        month=1,
+        is_preview=False,
+    )
+
+    # 3. Missing entry without --title fails fast before water/point generation
+    mock_seed.reset_mock()
+    mock_grid.reset_mock()
+    mock_resolve_water.reset_mock()
+    monkeypatch.setattr(
+        'sys.argv',
+        ['generate_game.py', '--year', '2099', '--month', '12', '--preview'])
+    with pytest.raises(SystemExit) as exit_missing:
+        backend.scripts.generate_game.main()
+    assert exit_missing.value.code == 1
+    assert 'Execution Error:' in capsys.readouterr().out
+    mock_resolve_water.assert_not_called()
+    mock_grid.assert_not_called()
+    mock_seed.assert_not_called()
+
+    # 4. Invalid --month and --year fail fast before water/point generation
+    for bad_args in (
+        ['generate_game.py', '--year', '2027', '--month', '13'],
+        ['generate_game.py', '--year', '0', '--month', '1'],
+    ):
+        monkeypatch.setattr('sys.argv', bad_args)
+        with pytest.raises(SystemExit) as exit_invalid:
+            backend.scripts.generate_game.main()
+        assert exit_invalid.value.code == 1
+        assert 'Execution Error:' in capsys.readouterr().out
+        mock_resolve_water.assert_not_called()
+        mock_grid.assert_not_called()
+        mock_seed.assert_not_called()
