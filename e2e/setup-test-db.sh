@@ -76,12 +76,12 @@ mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" -e "
 
     
     -- Test User 1 (Has 1 find)
-    INSERT INTO users (id, username, email, password_hash, is_verified, subscribe_group)
-    VALUES (1, 'TestUser', 'testuser@example.com', '${PASSWORD_HASH}', TRUE, FALSE);
+    INSERT INTO users (id, username, email, password_hash, is_verified, subscribe_group, allow_reactions)
+    VALUES (1, 'TestUser', 'testuser@example.com', '${PASSWORD_HASH}', TRUE, FALSE, TRUE);
 
     -- Test User 2 (New user with 0 finds)
-    INSERT INTO users (id, username, email, password_hash, is_verified, subscribe_group)
-    VALUES (2, 'NewUser', 'newuser@example.com', '${PASSWORD_HASH}', TRUE, FALSE);
+    INSERT INTO users (id, username, email, password_hash, is_verified, subscribe_group, allow_reactions)
+    VALUES (2, 'NewUser', 'newuser@example.com', '${PASSWORD_HASH}', TRUE, FALSE, TRUE);
     
     -- Test Dashpoints
     -- Game 1 dashpoint (London)
@@ -120,6 +120,10 @@ mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" -e "
     -- Mock historical tag for TestUser on Game 1 dashpoint (Read-only verification)
     INSERT INTO user_dashpoint_tags (user_id, dashpoint_id, color_code, shape)
     VALUES (1, 'GD000-AAAA', '#1a73e8', 'star');
+
+    -- Mock historical reaction by NewUser on TestUser's Game 1 visit
+    INSERT INTO visit_reactions (visit_id, user_id, reaction_type)
+    VALUES (1, 2, 'trek');
 "
 
 echo "Test database initialized successfully!"

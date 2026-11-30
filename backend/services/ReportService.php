@@ -233,10 +233,11 @@ class ReportService
             ':photos' => $photosJson
         ]);
 
-        $userStmt = $this->db->prepare("SELECT username FROM users WHERE id = :uid LIMIT 1");
+        $userStmt = $this->db->prepare("SELECT username, allow_reactions FROM users WHERE id = :uid LIMIT 1");
         $userStmt->execute([':uid' => $userId]);
         $userRow = $userStmt->fetch(PDO::FETCH_ASSOC);
         $username = $userRow ? $userRow['username'] : 'Unknown User';
+        $allowReactions = (bool) ($userRow['allow_reactions'] ?? true);
 
         // Calculate updated scores (which now include the newly inserted visit)
         $totalPointsAllGames = $stats['total_points_all_games'] + $scoreAwarded;
@@ -274,7 +275,8 @@ class ReportService
                 $photosJson,
                 $previousHuntsAllGames,
                 $previousHuntsGame,
-                $geoContext
+                $geoContext,
+                allowReactions: $allowReactions
             );
         }
 

@@ -38,7 +38,7 @@ class ProfileService
     {
         // 1. Get User Core Details
         $stmtUser = $this->db->prepare(
-            "SELECT id, username, created_at, subscribe_group FROM users WHERE username = :username"
+            "SELECT id, username, created_at, subscribe_group, allow_reactions FROM users WHERE username = :username"
         );
         $stmtUser->execute([':username' => $username]);
         $user = $stmtUser->fetch(PDO::FETCH_ASSOC);
@@ -113,6 +113,7 @@ class ProfileService
 
         if ($isSelf) {
             $userPayload["subscribe_group"] = (bool) ($user['subscribe_group'] ?? false);
+            $userPayload["allow_reactions"] = (bool) ($user['allow_reactions'] ?? true);
         }
 
         return [

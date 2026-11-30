@@ -534,7 +534,8 @@ class ReportServiceTest extends TestCase
                 int $previousHuntsAllGames = 0,
                 int $previousHuntsGame = 0,
                 ?string $geoContext = null,
-                bool $isEdit = false
+                bool $isEdit = false,
+                bool $allowReactions = true
             ): void {
                 $this->emailSent = true;
             }
@@ -625,7 +626,8 @@ class ReportServiceTest extends TestCase
                 int $previousHuntsAllGames = 0,
                 int $previousHuntsGame = 0,
                 ?string $geoContext = null,
-                bool $isEdit = false
+                bool $isEdit = false,
+                bool $allowReactions = true
             ): void {
                 $this->emailSent = true;
             }

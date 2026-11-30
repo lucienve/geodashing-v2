@@ -12,6 +12,7 @@ CREATE TABLE users (
     reset_token VARCHAR(64) NULL,
     reset_token_expires TIMESTAMP NULL,
     subscribe_group BOOLEAN DEFAULT FALSE,
+    allow_reactions BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -155,4 +156,16 @@ CREATE TABLE user_dashpoint_tags (
     KEY idx_user_tags_dashpoint (dashpoint_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (dashpoint_id) REFERENCES dashpoints(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 11. Visit Reactions (Positive player kudos on dashpoint visit logs)
+CREATE TABLE visit_reactions (
+    visit_id INT NOT NULL,
+    user_id INT NOT NULL,
+    reaction_type ENUM('like', 'photo', 'story', 'trek', 'funny') NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (visit_id, user_id, reaction_type),
+    KEY idx_visit_reactions_user (user_id),
+    FOREIGN KEY (visit_id) REFERENCES visits(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

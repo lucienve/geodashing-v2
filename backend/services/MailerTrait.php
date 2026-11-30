@@ -105,6 +105,7 @@ trait MailerTrait
      * @param int         $previousHuntsGame     Count of previous hunts in the current game.
      * @param string|null $geoContext            Formatted geographical context string.
      * @param bool        $isEdit                Whether this notification is for an edited log.
+     * @param bool        $allowReactions        Whether the log author allows on-site reactions.
      * @return void
      */
     protected function sendVisitReportEmail(
@@ -120,7 +121,8 @@ trait MailerTrait
         int $previousHuntsAllGames = 0,
         int $previousHuntsGame = 0,
         ?string $geoContext = null,
-        bool $isEdit = false
+        bool $isEdit = false,
+        bool $allowReactions = true
     ): void {
         $configPath = __DIR__ . '/../config.ini';
         $config = (file_exists($configPath) && is_readable($configPath))
@@ -204,6 +206,12 @@ trait MailerTrait
                     }
                 }
             }
+        }
+
+        if ($allowReactions) {
+            $message .= "<p style='margin-top: 20px; font-size: 0.9em; color: #555;'>"
+                . "<a href='{$safeDashpointUrl}'>React to this log on Geodashing.org →</a>"
+                . "</p>";
         }
 
         $message .= "</body></html>";

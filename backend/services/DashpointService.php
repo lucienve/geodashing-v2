@@ -19,14 +19,21 @@ class DashpointService
     private PDO $db;
 
     /**
+     * @var ReactionService Helper for batch reaction loading.
+     */
+    private ReactionService $reactionService;
+
+    /**
      * Constructor.
      *
-     * @param PDO|null $db The PDO database connection.
+     * @param PDO|null             $db              The PDO database connection.
+     * @param ReactionService|null $reactionService Optional reaction service for batch hydration.
      */
-    public function __construct(?PDO $db = null)
+    public function __construct(?PDO $db = null, ?ReactionService $reactionService = null)
     {
         // Permits dependency injection for PHPUnit Testing isolating the Database
         $this->db = $db ?: \App\Database::getConnection();
+        $this->reactionService = $reactionService ?? new ReactionService($this->db);
     }
 
     /**
@@ -55,7 +62,7 @@ class DashpointService
 
         // 2. Query approved historical visits mapped to this dashpoint
         $vStmt = $this->db->prepare("
-            SELECT v.id AS visit_id, u.username, v.reported_time, v.edited_at,
+            SELECT v.id AS visit_id, u.username, u.allow_reactions, v.reported_time, v.edited_at,
                    v.score_awarded, v.is_attempt, v.notes, v.photos,
                    ST_Latitude(v.reported_location) AS reported_lat,
                    ST_Longitude(v.reported_location) AS reported_lon,
@@ -68,10 +75,27 @@ class DashpointService
         $vStmt->execute(['id' => $dashpointId]);
         $visits = $vStmt->fetchAll(PDO::FETCH_ASSOC);
 
-        // 3. Decode the JSON photo arrays for UI rendering
+        // 3. Batch-fetch reactions only for visits whose authors allow reactions
+        $eligibleVisitIds = [];
+        foreach ($visits as $visitRow) {
+            if ((bool) ($visitRow['allow_reactions'] ?? true)) {
+                $eligibleVisitIds[] = (int) $visitRow['visit_id'];
+            }
+        }
+        $reactionsByVisit = $eligibleVisitIds !== []
+            ? $this->reactionService->getReactionsForVisits($eligibleVisitIds)
+            : [];
+
+        // 4. Decode the JSON photo arrays and attach reactions for UI rendering
         foreach ($visits as &$v) {
             $v['photos'] = json_decode($v['photos'] ?? '[]', true) ?: [];
+            $allowReactions = (bool) ($v['allow_reactions'] ?? true);
+            $v['allow_reactions'] = $allowReactions;
+            $v['reactions'] = $allowReactions
+                ? ($reactionsByVisit[(int) $v['visit_id']] ?? [])
+                : [];
         }
+        unset($v);
 
         $startTime = isset($dashpoint['start_time']) ? strtotime((string) $dashpoint['start_time']) : 0;
         $isGameActive = (bool) ($dashpoint['is_active'] ?? false);

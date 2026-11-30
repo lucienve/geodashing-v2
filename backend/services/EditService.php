@@ -80,7 +80,7 @@ class EditService
             SELECT v.id, v.photos, v.is_attempt, v.score_awarded, v.distance_meters, v.reported_time,
                    ST_Latitude(v.reported_location) as dp_lat,
                    ST_Longitude(v.reported_location) as dp_lon,
-                   g.is_active, g.id as game_id, u.username
+                   g.is_active, g.id as game_id, u.username, u.allow_reactions
             FROM visits v
             JOIN dashpoints d ON v.dashpoint_id = d.id
             JOIN games g ON d.game_id = g.id
@@ -259,7 +259,8 @@ class EditService
                 $previousHuntsAllGames,
                 $previousHuntsGame,
                 $geoContext,
-                true
+                true,
+                allowReactions: (bool) ($visit['allow_reactions'] ?? true)
             );
         }
 

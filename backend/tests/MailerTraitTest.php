@@ -89,7 +89,8 @@ class MailerTraitTest extends TestCase
                 int $previousHuntsAllGames = 0,
                 int $previousHuntsGame = 0,
                 ?string $geoContext = null,
-                bool $isEdit = false
+                bool $isEdit = false,
+                bool $allowReactions = true
             ): void {
                 $this->sendVisitReportEmail(
                     $username,
@@ -104,7 +105,8 @@ class MailerTraitTest extends TestCase
                     $previousHuntsAllGames,
                     $previousHuntsGame,
                     $geoContext,
-                    $isEdit
+                    $isEdit,
+                    $allowReactions
                 );
             }
         };
@@ -151,8 +153,9 @@ class MailerTraitTest extends TestCase
         );
         $this->assertStringContainsString("Points in this game:</strong> 20", $mailer->lastHtmlMessage);
         $this->assertStringContainsString("Lifetime points:</strong> 100", $mailer->lastHtmlMessage);
+        $this->assertStringContainsString("React to this log on Geodashing.org →", $mailer->lastHtmlMessage);
 
-        // Test the zero-hunt conditionals
+        // Test the zero-hunt conditionals and opted-out reaction footer suppression
         $mailer->publicSendVisitReportEmail(
             "Lucien",
             "DP124",
@@ -164,12 +167,16 @@ class MailerTraitTest extends TestCase
             null,
             null,
             0,
-            0
+            0,
+            null,
+            false,
+            false
         );
         $this->assertStringContainsString(
             "First dashpoint found by user - welcome to geodashing!",
             $mailer->lastHtmlMessage
         );
         $this->assertStringContainsString("First dashpoint this game!", $mailer->lastHtmlMessage);
+        $this->assertStringNotContainsString("React to this log on Geodashing.org", $mailer->lastHtmlMessage);
     }
 }

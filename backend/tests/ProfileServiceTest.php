@@ -74,7 +74,8 @@ class ProfileServiceTest extends TestCase
             'id' => 1,
             'username' => 'testuser',
             'created_at' => '2023-01-01 10:00:00',
-            'subscribe_group' => 1
+            'subscribe_group' => 1,
+            'allow_reactions' => 0
         ]);
 
         $stmtLogsMock = $this->createStub(PDOStatement::class);
@@ -114,6 +115,7 @@ class ProfileServiceTest extends TestCase
         $this->assertEquals('testuser', $result['user']['username']);
         $this->assertEquals(5, $result['user']['lifetime_score']);
         $this->assertArrayNotHasKey('subscribe_group', $result['user']);
+        $this->assertArrayNotHasKey('allow_reactions', $result['user']);
 
         $this->assertCount(1, $result['games']);
         $this->assertEquals(1, $result['games'][0]['game_id']);
@@ -134,7 +136,8 @@ class ProfileServiceTest extends TestCase
             'id' => 1,
             'username' => 'testuser',
             'created_at' => '2023-01-01 10:00:00',
-            'subscribe_group' => 1
+            'subscribe_group' => 1,
+            'allow_reactions' => 0
         ]);
 
         $stmtLogsMock = $this->createStub(PDOStatement::class);
@@ -149,6 +152,8 @@ class ProfileServiceTest extends TestCase
         $this->assertNotNull($result);
         $this->assertArrayHasKey('subscribe_group', $result['user']);
         $this->assertTrue($result['user']['subscribe_group']);
+        $this->assertArrayHasKey('allow_reactions', $result['user']);
+        $this->assertFalse($result['user']['allow_reactions']);
 
         unset($_SESSION['username']);
     }
