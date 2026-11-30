@@ -43,10 +43,10 @@ if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? '')) {
         $db = \App\Database::getConnection();
         $service = new SearchService($db);
 
-        // Ping MySQL for the cached bounding box mapping securely
+        // Query MySQL spatial index for dashpoints within the bounding box
         $points = $service->searchRegion($n, $s, $e, $w, $gameId);
 
-        // JSON block out mapped back to browser for Leaflet/Google Maps parsing
+        // Return JSON payload for Google Maps rendering
         echo json_encode([
             "status" => "success",
             "count" => count($points),

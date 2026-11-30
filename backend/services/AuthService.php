@@ -113,7 +113,7 @@ class AuthService
             $stmt->execute([':username' => $username]);
             $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            // Execute time-safe, dictionary-resistant string compare via pass_verify
+            // Execute time-safe, dictionary-resistant string compare via password_verify
             if ($user && password_verify($password, $user['password_hash'])) {
                 return [
                     "status" => "success",
@@ -132,7 +132,7 @@ class AuthService
     }
 
     /**
-     * Resends the verification email, optionally regenerating the token.
+     * Regenerates the verification token and resends the verification email.
      *
      * @param int $userId The authenticated user's ID.
      * @return array<string, string> Status array.
@@ -155,7 +155,7 @@ class AuthService
                 return ["status" => "error", "message" => "Account is already verified."];
             }
 
-            // Optional: Regenerate token to prevent stale links
+            // Regenerate verification token to prevent stale links
             $token = bin2hex(random_bytes(32));
             $updateStmt = $this->db->prepare("UPDATE users SET verification_token = :token WHERE id = :id");
             $updateStmt->execute([':token' => $token, ':id' => $userId]);
@@ -258,7 +258,8 @@ class AuthService
     }
 
     /**
-     * Executes password reset and tracks validation metrics.
+     * Validates the reset token and password length, updates the password hash,
+     * and clears reset token fields.
      *
      * @param string $token       Password reset token.
      * @param string $newPassword New plaintext password.

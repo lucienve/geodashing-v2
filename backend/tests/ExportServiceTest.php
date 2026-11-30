@@ -15,8 +15,8 @@ use InvalidArgumentException;
 /**
  * ExportServiceTest
  *
- * Verifies that the XML DOM rendering securely correctly formats GPX and LOC
- * string outputs based on input arrays, ensuring syntax remains well-formed.
+ * Verifies that the XML DOM rendering correctly formats GPX, LOC, and KML
+ * string outputs (including private tags) based on input arrays, ensuring syntax remains well-formed.
  */
 #[CoversClass(ExportService::class)]
 class ExportServiceTest extends TestCase

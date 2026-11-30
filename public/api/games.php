@@ -3,7 +3,7 @@
 /**
  * Games API Endpoint
  *
- * Retrieves the full list of historical and active games.
+ * Retrieves the full list of historical, active, and preview games (including `has_summary`).
  */
 
 declare(strict_types=1);

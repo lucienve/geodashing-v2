@@ -3,7 +3,8 @@
 /**
  * Authentication API Endpoint
  *
- * Processes JSON user signups, logins, and logouts.
+ * Processes form-encoded POST requests and returns JSON for user signups,
+ * logins, logouts, verification resends, password resets, and session checks.
  *
  * @package Geodashing\API
  */

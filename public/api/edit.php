@@ -39,7 +39,7 @@ if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? '')) {
     $dashpoint_id = $_POST['dashpoint_id'] ?? '';
     $notes = trim($_POST['notes'] ?? '');
 
-    // `kept_photos` arrives as a JSON string array of public URLs retained by the user
+    // `kept_photos` arrives as a JSON array of URL strings or {url, caption} objects retained by the user
     $keptPhotosRaw = $_POST['kept_photos'] ?? '[]';
     $keptPhotos = json_decode($keptPhotosRaw, true);
     if (!is_array($keptPhotos)) {

@@ -44,7 +44,7 @@ class SearchServiceTest extends TestCase
 
     /**
      * Verifies that the service properly parses a standard bounding box payload
-     * directly into the default BETWEEN clauses.
+     * into an MBRContains spatial polygon filter.
      */
     #[Test]
     public function processesStandardBoundingBoxQuery(): void

@@ -124,7 +124,7 @@ class ProfileServiceTest extends TestCase
     }
 
     /**
-     * Verifies getProfileSettings includes subscribe_group when viewing own profile.
+     * Verifies getProfileSettings includes subscribe_group and allow_reactions when viewing own profile.
      */
     #[Test]
     public function getProfileSettingsIncludesSubscribeGroupForSelf(): void

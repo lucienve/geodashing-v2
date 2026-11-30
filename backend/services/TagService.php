@@ -165,7 +165,8 @@ class TagService
     }
 
     /**
-     * Purges all user tags for a given dashpoint (used during preview rerolls).
+     * Purges all user tags for a given dashpoint.
+     * Note: RerollService deletes tags inline within its transaction.
      *
      * @param string $dashpointId The dashpoint identifier.
      * @return int Number of deleted rows.

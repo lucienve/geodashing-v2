@@ -1,6 +1,6 @@
 # Geodashing Global Security Overrides
 
-# 1. Deny access to all sensitive configuration files across the entire application tree natively
+# 1. Deny access to all sensitive configuration files across the entire application tree
 <FilesMatch "\.(env|ini|json|lock|md|log)$">
     Require all denied
 </FilesMatch>

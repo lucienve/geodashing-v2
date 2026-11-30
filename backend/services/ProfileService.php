@@ -32,7 +32,9 @@ class ProfileService
      * Get profile metrics for a specific user.
      *
      * @param string $username The username of the user.
-     * @return array<string, mixed>|null Returns array of user data and games history or null if user not found.
+     * @return array<string, mixed>|null User profile and game history
+     *     (`subscribe_group` and `allow_reactions` included only for the signed-in owner),
+     *     or null if not found.
      */
     public function getProfileSettings(string $username): ?array
     {
@@ -127,7 +129,8 @@ class ProfileService
      *
      * @param int $userId The ID of the user.
      * @param int $gameId The ID of the active game.
-     * @param string|null $beforeTime Optional ISO timestamp to only count hunts prior to a specific time.
+     * @param string|null $beforeTime Optional MySQL DATETIME string
+     *     (YYYY-MM-DD HH:MM:SS) to count hunts prior to that time.
      * @return array<string, int> Aggregated player point and hunt statistics.
      */
     public function getPlayerMailStats(int $userId, int $gameId, ?string $beforeTime = null): array

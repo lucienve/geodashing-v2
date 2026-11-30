@@ -3,8 +3,8 @@
 /**
  * Leaderboards API Endpoint
  *
- * Provides high-speed JSON dumps containing the pre-aggregated Player Ranks
- * organized by total points and temporal tie-breakers.
+ * Computes and returns JSON player rankings for a game, ordered by total
+ * score (with shared standard competition ranks on ties) and username.
  */
 
 declare(strict_types=1);

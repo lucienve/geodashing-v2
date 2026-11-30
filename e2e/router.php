@@ -1,14 +1,16 @@
 <?php
 
 /**
- * Playwright E2E Testing Router
+ * Standalone Local PHP Dev-Server Router
  *
- * This router is ONLY used by the local PHP development server (`php -S`) during E2E testing.
- * It intercepts static file requests, injects the security headers that are normally
- * set by Apache in `public/.htaccess`, and serves the file contents.
+ * This router is only for running the local PHP built-in development server
+ * (`php -S`) outside Docker. It intercepts static file requests, injects the
+ * security headers normally set by Apache in `public/.htaccess`, and serves
+ * the file contents.
  *
- * This ensures that Lighthouse audits run via Playwright see the correct production-parity
- * security headers and pass successfully.
+ * Note: Playwright E2E testing (both locally and in CI) runs against the
+ * Dockerized Apache + PHP 8.5 container (`e2e/Dockerfile`), which uses
+ * `public/.htaccess` directly.
  */
 
 declare(strict_types=1);

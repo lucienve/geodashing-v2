@@ -45,7 +45,7 @@ CREATE TABLE games (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 5. Dashpoints (The ~31,000 generated coordinates)
+-- 5. Dashpoints (The ~35,000 generated coordinates)
 CREATE TABLE dashpoints (
     id VARCHAR(20) PRIMARY KEY, -- Format like GD001-AAAA
     game_id INT NOT NULL,
@@ -70,18 +70,18 @@ CREATE TABLE visits (
     
     -- Submitter's recorded coordinates at the time of visit
     reported_location POINT SRID 4326 NOT NULL,
-    distance_meters INT NOT NULL, -- Computed ST_Distance_Sphere result in meters (should be <= 100m)
+    distance_meters INT NOT NULL, -- Computed ST_Distance_Sphere result in meters (<= 100m required for claims; attempts are exempt)
     
-    -- Core Tie-Breaking Variables
-    reported_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, -- The exact time the API received the request (FCFS Logic)
+    -- Submission and Edit Timestamps
+    reported_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, -- UTC timestamp when the API received the visit report
     edited_at DATETIME NULL DEFAULT NULL, -- Structural tracking identifying when a post-log Field Note modification occurred
     
     -- Evidence and Flavor
     notes TEXT,
-    photos JSON, -- Array of up to 10 photo paths
+    photos JSON, -- JSON array of up to 10 photo metadata objects ({url, thumb_url, lat, lon, caption})
     
     -- Scoring state
-    score_awarded INT DEFAULT 0, -- Caches 3, 2, or 1 based on PHP evaluation logic
+    score_awarded INT DEFAULT 0, -- Caches 3, 2, 1, or 0 (for attempts) based on PHP scoring logic
     is_attempt BOOLEAN DEFAULT FALSE, -- True if the user logged this as a 0-point attempt
     status ENUM('pending', 'approved', 'rejected') DEFAULT 'approved',
     

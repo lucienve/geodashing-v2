@@ -68,7 +68,7 @@ class MediaServiceTest extends TestCase
 
         $this->bucketMock->expects($this->never())->method('upload');
 
-        // The exact Exception string hard-mapped to MediaService.php lines 45-50
+        // The exact Exception string thrown by MediaService::uploadPhotos()
         $this->expectException(Exception::class);
         $this->expectExceptionMessage("Maximum of 10 photos allowed per visit block.");
 

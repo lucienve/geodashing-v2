@@ -305,16 +305,17 @@ class GeoContextService
     }
 
     /**
-     * Evaluates whether the given dashpoint is a new geographical extreme and returns an annotation string.
+     * Evaluates whether the given dashpoint sets a new regional geographical extreme,
+     * inserts or updates the `regional_extremes` table accordingly, and returns an annotation string.
      *
-     * @param string $dashpointId
-     * @param float $lat
-     * @param float $lon
-     * @param float|null $elevation
-     * @param string $stateProvince
-     * @param string $countryCode
-     * @param int $visitYear
-     * @return string
+     * @param string     $dashpointId   Dashpoint identifier.
+     * @param float      $lat           Dashpoint latitude.
+     * @param float      $lon           Dashpoint longitude.
+     * @param float|null $elevation     Optional elevation in meters.
+     * @param string     $stateProvince State or province name.
+     * @param string     $countryCode   Country code or name.
+     * @param int        $visitYear     Four-digit year of the visit.
+     * @return string Formatted extreme annotations string, or empty string if none apply.
      */
     public function evaluateAndGetExtremeAnnotations(
         string $dashpointId,

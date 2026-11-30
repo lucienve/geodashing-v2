@@ -20,11 +20,11 @@ trait MailerTrait
     /**
      * Executes email delivery via the Gmail API. Protected specifically to allow PHPUnit mocking.
      *
-     * @param string $to
-     * @param string $subject
-     * @param string $htmlMessage
-     * @param string|null $textMessage
-     * @return bool
+     * @param string      $to          Recipient email address.
+     * @param string      $subject     Email subject line.
+     * @param string      $htmlMessage HTML email body.
+     * @param string|null $textMessage Optional plain-text fallback body.
+     * @return bool True if the email was delivered (or suppressed in testing), false otherwise.
      */
     protected function executeMail(string $to, string $subject, string $htmlMessage, ?string $textMessage = null): bool
     {

@@ -54,12 +54,12 @@ setcookie(session_name(), session_id(), [
 // This prevents read-only sessions from being garbage collected after 30 days
 $_SESSION['last_activity'] = time();
 
-// 4. CSRF Token Generation
+// 5. CSRF Token Generation
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-// Write the CSRF Token down into an accessible Javascript cookie (HttpOnly = false)
+// Write the CSRF Token down into an accessible JavaScript cookie (HttpOnly = false)
 setcookie('csrf_token', $_SESSION['csrf_token'], [
     'expires' => time() + 86400 * 30,
     'path' => '/',
@@ -68,7 +68,7 @@ setcookie('csrf_token', $_SESSION['csrf_token'], [
     'samesite' => 'Strict'
 ]);
 
-// 5. POST Request size limit validation
+// 6. POST Request size limit validation
 $contentLength = isset($_SERVER['CONTENT_LENGTH']) ? (int)$_SERVER['CONTENT_LENGTH'] : 0;
 $postMaxSizeBytes = (static function (): int {
     $val = trim((string) ini_get('post_max_size'));
@@ -103,7 +103,7 @@ if ($exceeded) {
     exit;
 }
 
-// 6. CSRF Token Validation
+// 7. CSRF Token Validation
 // We enforce CSRF checks across all state-mutating requests (POST, PUT, DELETE, PATCH)
 // if the user currently holds an active, authenticated Session Context.
 // Initial unauthenticated POST operations (like login, signup) establish state seamlessly.

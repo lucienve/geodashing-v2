@@ -4,7 +4,8 @@
  * XML Waypoints Export Utility
  *
  * Exposes a structured DOMDocument renderer formatting bounding box subsets
- * purely into GPS-compatible schema wrappers (.gpx, .loc). Pushes HTTP
+ * into GPS- and GIS-compatible schema wrappers (.gpx, .loc, .kml), embedding
+ * the authenticated user's private tags in GPX and KML downloads. Pushes HTTP
  * headers simulating file downloads on web browsers.
  */
 

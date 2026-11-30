@@ -17,7 +17,7 @@ use PDOException;
 class SearchService
 {
     /**
-     * @var PDO
+     * @var PDO The configured database connection.
      */
     private PDO $db;
 
@@ -32,20 +32,25 @@ class SearchService
     }
 
     /**
-     * Retrieves all active dashpoints within the specified geographic rectangle.
-     * Supports anti-meridian wrapping seamlessly for Pacific maps.
+     * Retrieves all dashpoints for the specified game within the geographic rectangle.
+     * Supports anti-meridian wrapping for Pacific regions.
      *
-     * @param float $north Maximum Latitude
-     * @param float $south Minimum Latitude
-     * @param float $east  Maximum Longitude
-     * @param float $west  Minimum Longitude
-     * @param int $gameId  Game ID
-     * @return array Array of indexed geocoordinates and Dashpoint strings.
-     * @throws PDOException
+     * @param float $north  Maximum latitude.
+     * @param float $south  Minimum latitude.
+     * @param float $east   Maximum longitude.
+     * @param float $west   Minimum longitude.
+     * @param int   $gameId Game ID.
+     * @return array<int, array{
+     *     id: string,
+     *     lat: float|string,
+     *     lon: float|string,
+     *     visit_count: int|string
+     * }> Matching dashpoints.
+     * @throws PDOException On database query failure.
      */
     public function searchRegion(float $north, float $south, float $east, float $west, int $gameId): array
     {
-        // 1. Base Query ensuring we actively process points that belong to the specified or LIVE Game State Month.
+        // 1. Base query filtering dashpoints to the requested game ID.
         $baseQuery = "
             SELECT d.id, ST_Latitude(d.location) AS lat,
                    ST_Longitude(d.location) AS lon, COUNT(v.id) AS visit_count 
@@ -129,9 +134,18 @@ class SearchService
      * @param float $south Minimum Latitude
      * @param float $east  Maximum Longitude
      * @param float $west  Minimum Longitude
-     * @param int $gameId  Game ID
-     * @return array Array of visits.
-     * @throws PDOException
+     * @param int   $gameId Game ID.
+     * @return array<int, array{
+     *     id: int|string,
+     *     dashpoint_id: string,
+     *     username: string,
+     *     lat: float,
+     *     lon: float,
+     *     is_attempt: bool,
+     *     score_awarded: int,
+     *     reported_time: string
+     * }> Matching approved visits and attempts.
+     * @throws PDOException On database query failure.
      */
     public function searchVisitsRegion(float $north, float $south, float $east, float $west, int $gameId): array
     {

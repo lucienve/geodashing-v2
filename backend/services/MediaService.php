@@ -285,7 +285,7 @@ class MediaService
      * emitted on truncated or malformed image streams.
      *
      * @param callable $callback The binary image operation to execute.
-     * @return mixed
+     * @return mixed Return value from the executed callback.
      */
     private function runWithoutWarnings(callable $callback): mixed
     {
@@ -463,7 +463,7 @@ class MediaService
      *
      * @param array<int, string|int|float> $exifCoord EXIF DMS coordinate array.
      * @param string                       $hemi      Hemisphere reference ('N', 'S', 'E', 'W').
-     * @return float|null
+     * @return float|null Decimal degrees rounded to 6 places, or null if invalid.
      */
     private function convertGpsToDecimal(array $exifCoord, string $hemi): ?float
     {
@@ -485,7 +485,7 @@ class MediaService
      * Evaluates PHP's standard EXIF integer fractions (e.g. "42/1") cleanly.
      *
      * @param string|int|float $fraction Raw EXIF rational value.
-     * @return float
+     * @return float Evaluated decimal value.
      */
     private function evalExifFraction(string|int|float $fraction): float
     {
@@ -508,7 +508,7 @@ class MediaService
      * fields uniformly across multiple HTTP-uploaded binary payload arrays.
      *
      * @param array<string, mixed> $files Raw `$_FILES` entry.
-     * @return array<int, array<string, mixed>>
+     * @return array<int, array<string, mixed>> Normalized list of uploaded file descriptors.
      */
     private function normalizeFilesArray(array $files): array
     {
@@ -540,7 +540,7 @@ class MediaService
      * Reads EXIF data from an image file path.
      *
      * @param string $path Local absolute path to the image file.
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>|null Parsed EXIF tags array, or null if unavailable.
      */
     protected function readExifData(string $path): ?array
     {
@@ -598,7 +598,7 @@ class MediaService
      * @param int    $rec   IPTC record number.
      * @param int    $data  IPTC dataset tag number.
      * @param string $value Raw binary tag value.
-     * @return string
+     * @return string Encoded IPTC tag binary segment.
      */
     private function iptcMakeTag(int $rec, int $data, string $value): string
     {

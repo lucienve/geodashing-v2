@@ -23,12 +23,12 @@ class ReportService
     private PDO $db;
 
     /**
-     * @var GeoContextService
+     * @var GeoContextService Geographic contextualization service.
      */
     private GeoContextService $geoService;
 
     /**
-     * @var ProfileService
+     * @var ProfileService Player profile and stats service.
      */
     private ProfileService $profileService;
 
@@ -96,7 +96,7 @@ class ReportService
             ];
         }
 
-        // 3. Proximity Calculation utilizing MySQL native ST_Distance_Sphere
+        // 1. Proximity calculation utilizing MySQL ST_Distance_Sphere
         $wkt = sprintf("POINT(%F %F)", $lat, $lon);
 
         $distStmt = $this->db->prepare("
@@ -142,7 +142,7 @@ class ReportService
             }
         }
 
-        // 4. Enforce the classic 100-meter proximity rule (bypass if it's an attempt)
+        // 2. Enforce the classic 100-meter proximity rule (bypass if it's an attempt)
         if (!$isAttempt && $distance > 100) {
             return [
                 "status" => "error",
@@ -151,7 +151,7 @@ class ReportService
             ];
         }
 
-        // 5. Verify Anti-Cheat: User hasn't already claimed a successful visit for this dashpoint
+        // 3. Verify user hasn't already claimed a successful visit for this dashpoint
         $checkStmt = $this->db->prepare(
             "SELECT id FROM visits "
             . "WHERE user_id = :uid AND dashpoint_id = :dpid AND is_attempt = FALSE LIMIT 1"
@@ -161,13 +161,13 @@ class ReportService
             return ["status" => "error", "message" => "You have already claimed this dashpoint."];
         }
 
-        // 6. Historic Team Snapshot Mechanics
+        // 4. Historic team snapshot mechanics
         $teamStmt = $this->db->prepare("SELECT team_id FROM team_members WHERE user_id = :uid LIMIT 1");
         $teamStmt->execute([':uid' => $userId]);
         $teamRow = $teamStmt->fetch(PDO::FETCH_ASSOC);
         $teamId = $teamRow ? $teamRow['team_id'] : null;
 
-        // 7. Real-Time Scoring Assessment
+        // 5. Real-time local calendar-day scoring assessment
         // Calculate the timezone offset based on the dashpoint's coordinates.
         $tzOffsetSeconds = $this->geoService->getTimezoneOffset($dpLat, $dpLon);
 
@@ -204,12 +204,12 @@ class ReportService
 
         $gameId = (int) $result['game_id'];
 
-        // 8. Fetch player mail statistics before insert (gets hunts counts before this visit)
+        // 6. Fetch player mail statistics before insert (gets hunts counts before this visit)
         $stats = $this->profileService->getPlayerMailStats((int) $userId, $gameId);
         $previousHuntsAllGames = $stats['previous_hunts_all_games'];
         $previousHuntsGame = $stats['previous_hunts_game'];
 
-        // 9. Log the Visit and Secure the Calculated Score Automatically alongside bounded JSON image paths
+        // 7. Log the visit and calculated score alongside bounded JSON image metadata
         $insertStmt = $this->db->prepare("
             INSERT INTO visits (
                 dashpoint_id, user_id, team_id, reported_location,

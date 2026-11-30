@@ -59,7 +59,7 @@ try {
 
         echo "-> Sending email for dashpoint {$visit['dashpoint_id']} logged by {$visit['username']}...\n";
 
-        // Invoke the private method securely
+        // Invoke the protected method
         $method->invoke(
             $reportService,
             $visit['username'],

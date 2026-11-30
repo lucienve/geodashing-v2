@@ -69,8 +69,8 @@ class RerollService
      * @param int         $userId      Authenticated user ID.
      * @param string      $dashpointId Dashpoint identifier.
      * @param string|null $reason      Reason for relocating the dashpoint.
-     * @return array<string, mixed>
-     * @throws DomainException|Exception
+     * @return array<string, mixed> Reroll result payload with old/new coordinates and remaining quota.
+     * @throws DomainException|Exception When validation/quota fails or relocation/database update fails.
      */
     public function rerollDashpoint(int $userId, string $dashpointId, ?string $reason = null): array
     {
@@ -242,7 +242,7 @@ class RerollService
     /**
      * Resolves the UV binary path from configuration, known system locations, or PATH.
      *
-     * @return string|null
+     * @return string|null Absolute or PATH-resolved uv binary path, or null if not found.
      */
     public function resolveUvBinary(): ?string
     {
@@ -279,7 +279,7 @@ class RerollService
     /**
      * Resolves the configured or default water GeoPackage path.
      *
-     * @return string
+     * @return string Resolved filesystem path to the water GeoPackage.
      */
     public function resolveWaterGpkgPath(): string
     {
@@ -305,7 +305,7 @@ class RerollService
      *
      * @param string $waterGpkgPath Path to the water GeoPackage.
      * @return void
-     * @throws Exception
+     * @throws Exception If the GeoPackage is missing, unreadable, empty, or older than 180 days.
      */
     public function validateWaterGpkg(string $waterGpkgPath): void
     {
@@ -337,7 +337,7 @@ class RerollService
      * @param float  $origLon     Original longitude.
      * @param float  $maxRadiusKm Maximum relocation radius in kilometers.
      * @param string $tempFile    Temporary output JSON file path.
-     * @return string
+     * @return string Shell command string to invoke reroll_dashpoint.py.
      */
     public function buildRerollCommand(
         float $origLat,
@@ -397,8 +397,8 @@ class RerollService
      * @param float $origLat     Original latitude.
      * @param float $origLon     Original longitude.
      * @param float $maxRadiusKm Maximum relocation radius in kilometers.
-     * @return array<string, mixed>
-     * @throws Exception
+     * @return array<string, mixed> Decoded JSON output from reroll_dashpoint.py.
+     * @throws Exception If the dataset is invalid or script execution fails.
      */
     protected function executePythonRerollScript(float $origLat, float $origLon, float $maxRadiusKm): array
     {

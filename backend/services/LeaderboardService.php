@@ -30,8 +30,10 @@ class LeaderboardService
 
     /**
      * Calculates the Solo Player Leaderboard rankings for a specific game.
-     * Evaluates `SUM(score_awarded)`, `COUNT(status=approved)`, and utilizes
-     * the MAX(`reported_time`) to enforce FCFS tie-breaking protocols.
+     * Aggregates `SUM(score_awarded)` and counts approved non-attempt visits
+     * (`SUM(CASE WHEN v.is_attempt = 0 THEN 1 ELSE 0 END)`), ordering by
+     * `total_score DESC, u.username ASC` and assigning standard competition ranks
+     * (1, 1, 3) purely by total score (`last_find_time` is returned as metadata).
      *
      * @param int $gameId The Monthly game ID.
      * @param int $limit Limits the SQL loop for structural safety (Default: 100 players).

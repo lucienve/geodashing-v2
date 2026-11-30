@@ -11,10 +11,10 @@
 
 declare(strict_types=1);
 
-// If we are executing this file directly (not importing it for testing)
 use App\Services\MediaService;
 use App\Services\ReportService;
 
+// If we are executing this file directly (not importing it for testing)
 if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? '')) {
     require_once __DIR__ . '/../../vendor/autoload.php';
     require_once __DIR__ . '/../../backend/session.php';
@@ -41,7 +41,7 @@ if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? '')) {
     $lon = filter_var($_POST['lon'] ?? '', FILTER_VALIDATE_FLOAT);
     $notes = trim($_POST['notes'] ?? '');
 
-    // Phase 5 Validation: Strict Field Log Text Constraints
+    // Strict field log text constraints
     if (empty($notes) || strlen($notes) > 10000) {
         http_response_code(400);
         echo json_encode([

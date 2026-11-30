@@ -191,7 +191,7 @@ class GoogleGroupService
     /**
      * Retrieves all current members of the Google Group, handling pagination automatically.
      *
-     * @return array Array of associative arrays with 'email', 'role', and 'type'.
+     * @return array<int, array{email: string, role: string|null, type: string|null}> Group members.
      */
     public function listMembers(): array
     {

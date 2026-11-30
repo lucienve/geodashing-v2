@@ -129,7 +129,7 @@ class ReportServiceTest extends TestCase
     }
 
     /**
-     * Verifies that the system safely processes and successfully logs a visit if the user is 99 meters away.
+     * Verifies that the system safely processes and successfully logs a visit if the user is 45 meters away.
      */
     #[Test]
     public function processVisitAcceptsDistanceUnder100Meters(): void
@@ -157,7 +157,7 @@ class ReportServiceTest extends TestCase
         $teamMock = $this->createStub(PDOStatement::class);
         $teamMock->method('fetch')->willReturn(false);
 
-        // 4. Stub the Native FCFS Scoring check (0 previous claims = 3 points)
+        // 4. Stub the local calendar-day scoring check (0 previous claims = 3 points)
         $scoreMock = $this->createStub(PDOStatement::class);
         $scoreMock->method('fetch')->willReturn(['previous_claims' => 0]);
 

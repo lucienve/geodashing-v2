@@ -14,8 +14,8 @@ use PDOStatement;
 /**
  * LeaderboardServiceTest
  *
- * Verifies the mathematical aggregation, rank mapping, and explicit temporal
- * Tie-breaker algorithms parsing identical players.
+ * Verifies the mathematical aggregation, rank mapping, and points-only standard
+ * competition ranking behavior for identical scores.
  */
 #[CoversClass(LeaderboardService::class)]
 class LeaderboardServiceTest extends TestCase

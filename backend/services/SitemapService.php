@@ -3,8 +3,8 @@
 /**
  * Sitemap Service
  *
- * Generates dynamic XML sitemaps exposing explicitly logged Dashpoints
- * to Search Engine bots using the SEO-friendly Query Parameter fallback schema.
+ * Generates dynamic XML sitemaps exposing logged Dashpoints and game summaries
+ * to search engine crawlers using query-parameter fallback URLs.
  */
 
 declare(strict_types=1);
@@ -45,7 +45,8 @@ class SitemapService
 
     /**
      * Generates a fully formatted XML Sitemap string.
-     * Includes static core pages and dynamic Dashpoint pages that have been logged.
+     * Includes static core pages, dynamic Dashpoint pages that have been logged,
+     * and games with published summaries.
      *
      * @return string Raw XML Sitemap
      */
@@ -119,7 +120,7 @@ class SitemapService
     /**
      * Retrieves all Dashpoint IDs that have at least one approved visit log.
      *
-     * @return array<int, string>
+     * @return array<int, string> Distinct dashpoint IDs ordered descending.
      */
     public function getLoggedDashpointIds(): array
     {

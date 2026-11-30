@@ -3,8 +3,8 @@
 /**
  * Dashpoint Historical Details Endpoint
  *
- * Retrieves the explicit coordinates for a single Dashpoint and mathematically joins
- * all historically recorded Finders out of the `visits` and `users` table.
+ * Retrieves coordinates, active/preview game flags, reroll status, approved
+ * visit logs (with photos), and batch-loaded reactions for a single Dashpoint.
  */
 
 declare(strict_types=1);

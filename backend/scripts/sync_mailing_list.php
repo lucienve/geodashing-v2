@@ -119,7 +119,7 @@ try {
     $users = $stmt->fetchAll();
     echo "      Matching Verified Players in Database: " . count($users) . "\n\n";
 
-    // 4. Analyze Discrepancies
+    // 4. Analyze Discrepancies (computed locally after step 3/4)
     $alreadyInSync = [];
     $alreadyInGroupNeedDbSync = [];
     $toEnroll = [];
