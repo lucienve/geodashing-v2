@@ -33,10 +33,7 @@ for i in {1..30}; do
     sleep 1
 done
 
-# 1. Drop existing tables (to ensure clean slate without needing DROP DATABASE permissions everywhere)
-# We can just drop the tables individually or just use a helper pipeline if we have DROP DATABASE rights.
-# Rather than trying to DROP/CREATE the entire database without root privileges, we just drop the tables if they exist.
-# However, the user gave the test user ALL PRIVILEGES ON geodashing_test.* so they can't drop the database geodashing_test but they can DROP all tables.
+# 1. Drop existing tables individually (avoids requiring DROP DATABASE privileges)
 
 TABLES=$(mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASS" -N -B -e "SHOW TABLES IN \`$DB_NAME\`")
 

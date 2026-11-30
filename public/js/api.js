@@ -73,7 +73,8 @@ window.API = {
   },
 
   /**
-   * Get list of historical games
+   * Fetches all games (active, preview, and completed).
+   * @returns {Promise<Object>} API response containing the list of games.
    */
   getGames: async function () {
     try {
@@ -89,8 +90,9 @@ window.API = {
   },
 
   /**
-   * Get user profile details and historical stats
-   * @param {string} username
+   * Fetches user profile details and historical stats.
+   * @param {string} username Target player username.
+   * @returns {Promise<Object>} API response with profile and game history.
    */
   getProfile: async function (username) {
     try {
@@ -109,9 +111,10 @@ window.API = {
   },
 
   /**
-   * Authenticate user session
-   * @param {string} username
-   * @param {string} password
+   * Authenticates a user session.
+   * @param {string} username Player username.
+   * @param {string} password Player password.
+   * @returns {Promise<Object>} API response with session status.
    */
   login: async function (username, password) {
     try {
@@ -135,7 +138,12 @@ window.API = {
   },
 
   /**
-   * Register a new user
+   * Registers a new user account.
+   * @param {string} username Desired username.
+   * @param {string} email Email address for verification.
+   * @param {string} password Account password.
+   * @param {boolean} [subscribe=false] Whether to subscribe to the mailing list.
+   * @returns {Promise<Object>} API response status and message.
    */
   signup: async function (username, email, password, subscribe) {
     try {
@@ -165,8 +173,9 @@ window.API = {
   },
 
   /**
-   * Email a password reset link to the address on file.
-   * @param {string} username
+   * Emails a password reset link to the address on file.
+   * @param {string} username Target player username.
+   * @returns {Promise<Object>} API response status and message.
    */
   requestPasswordReset: async function (username) {
     try {
@@ -189,9 +198,10 @@ window.API = {
   },
 
   /**
-   * Authenticate the token, and set the new password if valid.
-   * @param {string} token
-   * @param {string} newPassword
+   * Validates a reset token and sets a new password.
+   * @param {string} token Password reset token.
+   * @param {string} newPassword New account password.
+   * @returns {Promise<Object>} API response status and message.
    */
   executePasswordReset: async function (token, newPassword) {
     try {
@@ -215,7 +225,8 @@ window.API = {
   },
 
   /**
-   * Logout current session
+   * Logs out the current user session.
+   * @returns {Promise<Object>} API response status and message.
    */
   logout: async function () {
     try {
@@ -235,8 +246,9 @@ window.API = {
   },
 
   /**
-   * Call the leaderboard API
-   * @param {number} gameId Optional integer ID to query historic games
+   * Fetches leaderboard standings for a game.
+   * @param {number|null} [gameId=null] Optional game ID (defaults to active game).
+   * @returns {Promise<Object>} API response containing ranked standings.
    */
   getLeaderboard: async function (gameId = null) {
     try {
@@ -257,7 +269,9 @@ window.API = {
   },
 
   /**
-   * Poll the current session to ensure the user is authorized.
+   * Polls the current session and optional per-game reroll quota state.
+   * @param {number|null} [gameId=null] Optional game ID for per-game reroll quota.
+   * @returns {Promise<Object>} API response with session and server limit fields.
    */
   checkSession: async function (gameId = null) {
     try {
@@ -266,7 +280,7 @@ window.API = {
         url += `&game_id=${gameId}`;
       }
       const res = await fetch(url, {
-        method: 'POST', // Auth endpoint enforces POST mapped strictly
+        method: 'POST', // Auth endpoint requires POST
         headers: this.getHeaders(),
       });
       return await res.json();
@@ -276,8 +290,9 @@ window.API = {
   },
 
   /**
-   * Reroll a preview dashpoint
-   * @param {FormData} formData Includes dashpoint_id and optional reason
+   * Rerolls a preview dashpoint.
+   * @param {FormData} formData Form data with dashpoint_id and reason.
+   * @returns {Promise<Object>} API response with old/new coordinates and quota.
    */
   rerollDashpoint: async function (formData) {
     try {
@@ -294,9 +309,9 @@ window.API = {
   },
 
   /**
-   * Re-trigger the verification email.
+   * Re-triggers the verification email for the signed-in user.
+   * @returns {Promise<Object>} API response status and message.
    */
-
   resendVerification: async function () {
     try {
       const res = await fetch('api/auth.php?action=resend_verification', {
@@ -419,6 +434,10 @@ window.API = {
 
   /**
    * Broadcasts a local tag mutation to peer browser tabs.
+   * @param {string} action Mutation action ('SET_TAG' or 'DELETE_TAG').
+   * @param {number|null} gameId Target game ID.
+   * @param {string} dashpointId Target dashpoint ID.
+   * @param {Object|null} [tag=null] Tag payload ({color, shape, lat, lon}) or null.
    */
   _broadcastTagChange: function (action, gameId, dashpointId, tag = null) {
     if (this._tagBroadcastChannel) {
@@ -500,8 +519,9 @@ window.API = {
 
   /**
    * Deduplicated loader for user tags of a game with TTL and ETag revalidation.
-   * @param {number} gameId
-   * @param {boolean} forceRefresh
+   * @param {number} gameId Target game ID.
+   * @param {boolean} [forceRefresh=false] Whether to bypass TTL cache freshness.
+   * @returns {Promise<Object>} Map of dashpoint IDs to tag metadata.
    */
   loadUserTags: async function (gameId, forceRefresh = false) {
     if (!gameId) return {};
@@ -579,16 +599,18 @@ window.API = {
 
   /**
    * Forces revalidation of user tags for a game.
-   * @param {number} gameId
+   * @param {number} gameId Target game ID.
+   * @returns {Promise<Object>} Refreshed map of dashpoint IDs to tag metadata.
    */
   syncUserTags: async function (gameId) {
     return this.loadUserTags(gameId, true);
   },
 
   /**
-   * Fetch user tags dictionary for a specific game with optional ETag
-   * @param {number} gameId
-   * @param {string|null} etag
+   * Fetches the user tags dictionary for a specific game with optional ETag.
+   * @param {number} gameId Target game ID.
+   * @param {string|null} [etag=null] Previous ETag for conditional requests.
+   * @returns {Promise<Object>} API response or `{status: 'not_modified'}`.
    */
   getUserTags: async function (gameId, etag = null) {
     try {
@@ -621,10 +643,11 @@ window.API = {
   },
 
   /**
-   * Set a private user tag on a dashpoint and broadcast to peer tabs
-   * @param {string} dashpointId
-   * @param {string} color
-   * @param {string} shape
+   * Sets a private user tag on a dashpoint and broadcasts to peer tabs.
+   * @param {string} dashpointId Target dashpoint ID.
+   * @param {string} color Hex color code.
+   * @param {string} shape Tag shape identifier.
+   * @returns {Promise<Object>} API response status and saved tag data.
    */
   setUserTag: async function (dashpointId, color, shape) {
     this.initTagSync();
@@ -681,8 +704,9 @@ window.API = {
   },
 
   /**
-   * Delete a private user tag from a dashpoint and broadcast to peer tabs
-   * @param {string} dashpointId
+   * Deletes a private user tag from a dashpoint and broadcasts to peer tabs.
+   * @param {string} dashpointId Target dashpoint ID.
+   * @returns {Promise<Object>} API response status and message.
    */
   deleteUserTag: async function (dashpointId) {
     this.initTagSync();
@@ -817,7 +841,7 @@ window.API = {
   },
 };
 
-// Expose standard custom Event hooks so the Router can wake up templates
+// Route controller callbacks are registered on `routeLoaded` in controllers.js
 document.addEventListener('routeLoaded', (_e) => {
-  // When #report or #login loads dynamically, this event fires.
+  // Placeholder listener retained for modular route extension hooks.
 });

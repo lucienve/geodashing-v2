@@ -508,7 +508,7 @@ body, html {
   overflow-y: auto; /* Scoped scrolling independent of the map wrapper */
 }
 
-/* When app.js injects a template, it lands inside this class magically */
+/* Container for dynamically injected SPA template views */
 .template-view {
   background: var(--bg-glass-heavy);
   backdrop-filter: blur(20px);
@@ -1531,7 +1531,7 @@ body, html {
 /* Responsive Overrides (Mobile First) */
 @media (max-width: 768px) {
   #desktop-links {
-    display: none; /* Hide heavy links on tiny phones securely */
+    display: none; /* Hide desktop navigation links on narrow viewports */
   }
   
   #mobile-menu-btn {
@@ -2742,7 +2742,7 @@ body, html {
 }
 
 /* =========================================================================
-   Leaderboard Stepper, Active Shortcut, & Preview Notice (Phase 4)
+   Leaderboard Stepper, Active Shortcut, & Preview Notice
    ========================================================================= */
 .leaderboard-stepper-row {
   display: flex;
@@ -2859,7 +2859,7 @@ body, html {
 }
 
 /* =========================================================================
-   Leaderboard Row & Tie Group Styling (Strategy 4)
+   Leaderboard Row & Tie Group Styling
    ========================================================================= */
 .leaderboard-row {
   border-bottom: 1px solid #222;
@@ -3071,7 +3071,7 @@ body, html {
 }
 
 /* =========================================================================
-   LAYER 1.5: Proximity Radar HUD (Option 3)
+   LAYER 1.5: Proximity Radar HUD
    ========================================================================= */
 #radar-hud {
   position: absolute;
@@ -3351,7 +3351,7 @@ body, html {
   border-color: rgba(245, 158, 11, 0.3);
 }
 
-/* Hover effects for premium interactive feel */
+/* Hover effects for visit marker dots */
 .visit-marker-container:hover .visit-marker-dot {
   transform: scale(1.25);
   box-shadow: 0 0 10px var(--accent-green);
@@ -3505,7 +3505,7 @@ body, html {
   transform: none;
 }
 
-/* Palette Option 1 Swatch Colors */
+/* Private Tag Swatch Colors */
 .swatch-google-blue {
   background-color: #1a73e8;
 }

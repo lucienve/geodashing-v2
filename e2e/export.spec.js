@@ -175,7 +175,7 @@ test.describe('Export Functionality', () => {
 
     await page.click('#btn-export-gpx', { force: true });
 
-    // Verify the native DOM feedback triggers securely without navigating
+    // Verify DOM feedback triggers without navigating
     const feedback = page.locator('#search-feedback');
     await expect(feedback).toBeVisible();
     await expect(feedback).toContainText('Error: Missing coordinates.');

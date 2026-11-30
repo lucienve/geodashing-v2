@@ -338,7 +338,7 @@
   /**
    * Removes drafts that have not been updated within the specified retention window.
    *
-   * @param {number} maxAgeDays Maximum draft age in days before pruning (default: 7).
+   * @param {number} [maxAgeDays=7] Maximum draft age in days before pruning.
    * @returns {Promise<number>} Count of pruned drafts.
    */
   async function pruneExpiredDrafts(maxAgeDays = 7) {

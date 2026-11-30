@@ -410,7 +410,7 @@ function mountVisitReactionsBar(
 }
 
 /**
- * Opens a glassmorphic modal to view the image, show EXIF details, and write a caption.
+ * Opens a modal to preview the image and edit its caption (up to 200 characters).
  * @param {string} imgSrc Source URL or Data/Object URL of the image.
  * @param {string} initialCaption Existing caption text to prefill.
  * @param {function(string): void} onSave Callback invoked with the saved caption string.
@@ -486,7 +486,7 @@ function openCaptionModal(imgSrc, initialCaption, onSave) {
 document.addEventListener('routeLoaded', (e) => {
   const route = e.detail.route;
 
-  // Purge any lingering Javascript intervals (like the countdown timer) from previous views
+  // Clear any registered view intervals on route transitions
   activeIntervals.forEach(clearInterval);
   activeIntervals = [];
 
@@ -512,7 +512,7 @@ document.addEventListener('routeLoaded', (e) => {
   // ==========================================================
   if (route === '#home' || route === '') {
     // The dashboard is transparent, allowing full-screen map layouts.
-    // (Game ID is now pinged globally on boot in app.js and injected directly into the header block)
+    // Global game switcher popover and context state are initialized in app.js.
   }
 
   // ==========================================================
@@ -1012,7 +1012,7 @@ document.addEventListener('routeLoaded', (e) => {
             });
           }
 
-          // Generate the beautiful HTML5 Ledgers directly from MySQL bounds once session state settles
+          // Render visit logs from the API response once session state settles
           sessionPromise.then((sessionRes) => {
             if (window.location.hash !== `#dashpoint?id=${dpId}`) return;
 
@@ -1061,7 +1061,7 @@ document.addEventListener('routeLoaded', (e) => {
                                 <div class="visit-meta-time">> LOG_TIME: ${tStr}</div>
                             `;
 
-                // Map the newly registered Spatial Temporal Edit constraint
+                // Format timestamp when the visit log was edited
                 if (visit.edited_at) {
                   const ed = new Date(visit.edited_at);
                   const edStr = `${ed.getFullYear()}.${(ed.getMonth() + 1).toString().padStart(2, '0')}.${ed.getDate().toString().padStart(2, '0')} @ ${ed.getHours().toString().padStart(2, '0')}:${ed.getMinutes().toString().padStart(2, '0')}`;
@@ -1097,7 +1097,7 @@ document.addEventListener('routeLoaded', (e) => {
                       photo.lon !== null &&
                       dp.lat !== undefined
                     ) {
-                      // Native JS Haversine Distance Mapper cleanly invoking the global SPA utility
+                      // Compute Haversine distance from photo EXIF GPS to dashpoint
                       const distance = window.calculateDistance(
                         photo.lat,
                         photo.lon,
@@ -1753,7 +1753,7 @@ document.addEventListener('routeLoaded', (e) => {
     // Initialize draft restoration on view entry
     restoreDraftIfPresent();
 
-    // Final Logging Form Submitter trapping the Data matrix into api.js
+    // Handle report form submission via API.logVisit
     const reportFormEl = document.getElementById('form-report');
     if (reportFormEl) {
       reportFormEl.addEventListener('submit', async (ev) => {
@@ -1762,7 +1762,7 @@ document.addEventListener('routeLoaded', (e) => {
         const submitBtn = document.getElementById('btn-submit-report');
         const feedbackStatus = document.getElementById('report-feedback');
 
-        // 1. Initial Local Coordinate Validation Matrix preventing impossible values
+        // 1. Validate local coordinate and log length bounds
         const userLat = parseFloat(latInput.value);
         const userLon = parseFloat(lonInput.value);
         const currentTargetId = document.getElementById('dashpoint_id').value;
@@ -1786,7 +1786,7 @@ document.addEventListener('routeLoaded', (e) => {
         submitBtn.innerText = 'Checking distance...';
 
         try {
-          // 2. Safely Fetch target constraints transparently before throwing Heavy User Photos across the bandwidth
+          // 2. Fetch target coordinates and verify distance before uploading photos
           const targetRes = await fetch(
             `api/dashpoint.php?id=${currentTargetId}`,
           );
@@ -1836,7 +1836,7 @@ document.addEventListener('routeLoaded', (e) => {
 
           submitBtn.innerText = 'Uploading photo...';
 
-          // 4. Actuating the standard POST request wrapper wrapping all data safely
+          // 3. Submit visit report payload and photo captions via POST
           const formData = new FormData(reportFormEl);
           photoCaptions.forEach((c) => {
             formData.append('captions[]', c);
@@ -1915,7 +1915,7 @@ document.addEventListener('routeLoaded', (e) => {
     const urlArgs = route || '';
     const user = window.currentUser || null;
 
-    // CSS Tab Toggles Native Integration
+    // Bind authentication view tab switches
     const toggleSignup = document.getElementById('toggle-signup');
     const toggleLogin = document.getElementById('toggle-login');
     const toggleForgot = document.getElementById('toggle-forgot');
@@ -1938,7 +1938,7 @@ document.addEventListener('routeLoaded', (e) => {
       ? redirectTarget
       : '#home';
 
-    // Execute imperative reset pane override bypassing standard user states
+    // Show the password reset pane directly when a reset token is present
     if (resetToken && resetPane) {
       if (loginPane) loginPane.classList.add('d-none');
       if (signupPane) signupPane.classList.add('d-none');
@@ -1962,7 +1962,7 @@ document.addEventListener('routeLoaded', (e) => {
           if (verifyPane) verifyPane.classList.add('d-none');
 
           if (urlArgs.includes('verified=true')) {
-            // Dynamically build the Victory overlay replacing the bounds
+            // Build account verification confirmation banner
             const verifiedInject = document.createElement('div');
             verifiedInject.className = 'verified-success-box';
 
@@ -2905,7 +2905,7 @@ document.addEventListener('routeLoaded', (e) => {
             if (editPhotosInput) editPhotosInput.files = newPhotoQueue.files;
             renderEditNewPhotoGrid();
 
-            // Wait briefly then reload hash to refresh details drawer
+            // Wait briefly then reload the page to reflect saved edits
             setTimeout(() => {
               window.location.reload();
             }, 1000);
@@ -3209,7 +3209,7 @@ document.addEventListener('routeLoaded', (e) => {
                 groups.push(currentGroup);
               }
 
-              // Dynamically render the Glassmorphism Table using Strategy 4
+              // Render leaderboard table grouping tied ranks with rowspan
               let html = '';
               groups.forEach((group) => {
                 const isTied = group.length > 1;

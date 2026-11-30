@@ -23,6 +23,7 @@ services:
     restart: unless-stopped
     ports:
       - "4443:4443"
+      # Port 8081 exposes the `web` service, which shares this container's network namespace
       - "8081:8081"
     volumes:
       - ./gcs-data:/data

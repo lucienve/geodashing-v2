@@ -181,14 +181,14 @@ resource "google_project_iam_member" "uploader_aiplatform_user" {
   member  = "serviceAccount:${google_service_account.geodashing_uploader.email}"
 }
 
-# Cloud Batch agent reporter role for road dataset preparation
+# Cloud Batch agent reporter role for road and water dataset preparation
 resource "google_project_iam_member" "uploader_batch_reporter" {
   project = var.project_id
   role    = "roles/batch.agentReporter"
   member  = "serviceAccount:${google_service_account.geodashing_uploader.email}"
 }
 
-# Cloud Logging writer role for road dataset preparation
+# Cloud Logging writer role for road and water dataset preparation
 resource "google_project_iam_member" "uploader_log_writer" {
   project = var.project_id
   role    = "roles/logging.logWriter"

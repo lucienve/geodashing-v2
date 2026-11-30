@@ -37,11 +37,11 @@ module.exports = async (_config) => {
 
   console.log('Synchronizing E2E Test Database...');
 
-  // Resolve path securely against repository root (which is parent of e2e/)
+  // Resolve path relative to the e2e directory
   const scriptPath = path.resolve(__dirname, 'setup-test-db.sh');
 
   try {
-    // Execute the native shell script to bootstrap test schema and prevent divergence
+    // Execute the shell script to bootstrap the test schema and prevent divergence
     // Setting stdio: 'inherit' routes the output visually for the developer
     execSync(`bash "${scriptPath}"`, { stdio: 'inherit' });
     console.log('Database synchronization complete!\n');

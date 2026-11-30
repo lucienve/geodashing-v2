@@ -1,9 +1,10 @@
 /**
- * @fileoverview VisibilityManager Utility Class.
- *
- * Tracks the page visibility state using the Page Visibility API (document.visibilityState
- * and visibilitychange) and calls custom callbacks to pause/resume expensive continuous
- * resources (like GPS tracking or background polling).
+ * @fileoverview Page Visibility API wrapper utility for pausing background tasks.
+ */
+
+/**
+ * Tracks page visibility state (`document.visibilityState` and `visibilitychange`)
+ * to pause and resume continuous resources such as GPS tracking or polling.
  */
 class VisibilityManager {
   /**
@@ -31,7 +32,7 @@ class VisibilityManager {
 
     document.addEventListener('visibilitychange', this._handleVisibilityChange);
 
-    // Requirement 3: Ensure the initial load checks the visibility state before starting the first poll/tracking.
+    // Check initial visibility state before starting polling or tracking
     if (document.visibilityState === 'visible') {
       this.onVisible();
     }

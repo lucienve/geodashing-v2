@@ -1,8 +1,9 @@
 /**
  * @fileoverview Geodashing Map Rendering Module.
  *
- * Hooks into the native Google Maps JS engine, mapping
- * locations to our search API.
+ * Manages the Google Maps canvas, dashpoint markers and 100m circles,
+ * zoom-gated visit/attempt markers, marker clustering, private tag badges,
+ * geolocation tracking, and the Proximity Radar HUD.
  */
 
 let map;
@@ -73,8 +74,8 @@ const customClusterRenderer = {
 
 /**
  * Initializes the Google Map instance, geolocation watcher, and proximity radar HUD.
+ * Triggered directly by the Google Maps script callback parameter in index.html.
  */
-// CRITICAL: This exact function name is explicitly triggered by the Google Maps <script> callback string in index.html.
 window.initMap = function () {
   // 1. Instantiate the Canvas directly into the persistent Layer 0 block
   map = new google.maps.Map(document.getElementById('map'), {
@@ -91,8 +92,7 @@ window.initMap = function () {
       style: google.maps.MapTypeControlStyle.DEFAULT,
     },
 
-    // backgroundColor: '#09090b', // Removed to comply with Advanced Market mapId Cloud overrides without throwing Console Warnings
-    mapTypeId: google.maps.MapTypeId.TERRAIN, // Maps natural elevations and coastlines, supporting the 500m buffer logic.
+    mapTypeId: google.maps.MapTypeId.TERRAIN, // Terrain view shows elevation contours and coastlines
 
     // CRITICAL: Google Maps operates on Layer 0 and is completely unaware of the floating Header/Footer UI on Layer 1.
     // Add padding so controls don't get trapped underneath the UI menus.
@@ -132,7 +132,7 @@ window.initMap = function () {
       n: NE.lat(),
       s: SW.lat(),
       e: NE.lng(),
-      w: SW.lng(), // Inherently passes exact Pacific boundary splits to ensure Date Line SQL works perfectly
+      w: SW.lng(), // Passes east/west bounds so backend handles anti-meridian splits
     };
 
     refreshDashpoints(searchMatrix);
@@ -161,8 +161,8 @@ window.initMap = function () {
     }
   });
 
-  // 3. Optional Geographic Snapping Routine
-  // Request user location dropping them perfectly into their active regional gaming sector
+  // 3. Initial geolocation centering
+  // Request user position to center the map on their current area
   const geoProvider = window.mockGeolocation || navigator.geolocation;
   if (geoProvider) {
     let userLocationMarker = null;
@@ -183,7 +183,7 @@ window.initMap = function () {
           lat: position.coords.latitude,
           lng: position.coords.longitude,
         });
-        map.setZoom(11); // Snap dynamically tightly matching typical hunting zones implicitly
+        map.setZoom(11); // Center at regional zoom level
       }
     });
 
@@ -683,7 +683,7 @@ function refreshDashpoints(bounds) {
 
   const query = new URLSearchParams(bounds).toString();
 
-  // Dynamically pinging the backend routing through the Apache /api/ structure securely
+  // Fetch dashpoints in the visible bounds from the search API
   fetch(`api/search.php?${query}`, { signal: dashpointsAbortController.signal })
     .then((response) => response.json())
     .then((json) => {
@@ -777,7 +777,7 @@ function plotVectors(pointsArray) {
 
     activeMarkers.push(marker);
 
-    // Draw 100m radius circle (only visible at high zoom levels > 14)
+    // Draw 100m radius circle (only visible at zoom levels >= 14)
     const circle = new google.maps.Circle({
       strokeColor: rimColor,
       strokeOpacity: 0.8,

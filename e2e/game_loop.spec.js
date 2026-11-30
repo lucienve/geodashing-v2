@@ -150,7 +150,7 @@ test.describe('Core Functional Game Loop', () => {
   }, testInfo) => {
     test.setTimeout(60000);
 
-    // Guarantee parallel test isolation without global DELETE statements by creating a native account per-test.
+    // Guarantee parallel test isolation without global DELETE statements by creating an account per test.
     const dynamicUser = `Worker_${Date.now()}_${testInfo.workerIndex}`;
     const dynamicPass = `SecurePass123!`;
 
@@ -167,7 +167,7 @@ test.describe('Core Functional Game Loop', () => {
     await page.addInitScript(mockFn);
     await page.evaluate(mockFn);
 
-    // 1. Dynamically execute native Signup Flow.
+    // 1. Execute signup flow.
     await page.goto('/#login');
 
     // Toggle standard layout tabs.

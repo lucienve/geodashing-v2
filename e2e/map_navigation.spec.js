@@ -7,7 +7,7 @@ const { test, expect } = require('@playwright/test');
 test.describe('Map Navigation & Deep Linking Behavior', () => {
   test.beforeEach(async ({ context }) => {
     // Set a recognizable test location (e.g., London, UK)
-    // This simulates the user's physical GPS coordinate
+    // This simulates the user's GPS coordinate
     await context.grantPermissions(['geolocation']);
     await context.setGeolocation({ latitude: 51.5074, longitude: -0.1278 });
   });

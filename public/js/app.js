@@ -50,7 +50,7 @@ window.escapeHTML = function (str) {
  * Initializes global application state and upload size defaults.
  */
 function initGlobalState() {
-  // 0. Global game state binding for historical tracking.
+  // Global game state binding for active, preview, and completed game contexts.
   window.currentGameContext = {
     id: null,
     is_active: true,
@@ -302,7 +302,7 @@ function initRouting() {
       window.trackPageview(fullHash);
     }
 
-    // Strip out query parameters cleanly so the dictionary perfectly understands `#dashpoint?id=123`
+    // Strip out query parameters so the route lookup handles `#dashpoint?id=123`
     const hash = fullHash.split('?')[0];
 
     const templatePath = routes[hash];
@@ -326,7 +326,7 @@ function initRouting() {
     }
 
     try {
-      // Smoothly collapse the current UI out preventing janky HTML resets
+      // Fade out the current view before swapping template markup
       contentDiv.classList.add('content-fade');
 
       // Allow the router to purge the DOM overlay for map views.
@@ -369,7 +369,7 @@ function initRouting() {
     }
   };
 
-  // 3. Native History API bindings (so the Phone's 'Back' button works)
+  // 2. Hash routing listener (supports browser Back/Forward navigation)
   window.addEventListener('hashchange', window.loadRoute);
 
   // Initial Boot mapping
@@ -459,7 +459,7 @@ window.setGameContext = function (gameId, options = {}) {
 
 /**
  * Updates the game switcher button and popover selection state.
- * @param {Object} game Currently active game object.
+ * @param {Object} game Currently selected game object (active, preview, or completed).
  */
 function updateGameSwitcherUI(game) {
   const btn = document.getElementById('game-switcher-btn');
