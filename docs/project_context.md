@@ -2886,3 +2886,43 @@ geographic games where they are tasked with reaching randomly generated
   [`backend/tests/test_generate_summary.py`](../backend/tests/test_generate_summary.py),
   [`docs/admin_guide.md`](admin_guide.md), and
   [`docs/gemini_model_evaluation.md`](gemini_model_evaluation.md).
+
+### 104. Private Dashpoint Tags in GPX and KML Exports (#155)
+
+- **Canonical Preset Labels (`TagService`)**:
+  - Extended `TagService::ALLOWED_TAGS` in
+    [`backend/services/TagService.php`](../backend/services/TagService.php) with
+    canonical Title Case labels (`Blue Star`, `Purple Diamond`,
+    `Orange Triangle`, `Magenta Square`) and added `TagService::getTagLabel()`
+    while preserving the return schema of `getTagsForUserAndGame()` for HTTP
+    ETag stability.
+- **GPX 1.1 & KML 2.2 Tag Embedding (`ExportService`)**:
+  - Updated `ExportService::generateXml()` in
+    [`backend/services/ExportService.php`](../backend/services/ExportService.php)
+    to accept per-user tag maps and embed private tags in `.gpx` and `.kml`
+    exports while leaving `.loc` unchanged.
+  - **GPX 1.1**: Replaces `<sym>Waypoint</sym>` with the canonical tag label and
+    appends
+    `<extensions><gd:tag color="..." shape="...">...</gd:tag></extensions>`
+    bound to `xmlns:gd="https://www.geodashing.org/gpx/1"` once on `<gpx>` when
+    at least one exported waypoint is tagged.
+  - **KML 2.2**: Emits deduplicated `<Style id="tag-{shape}">` blocks using
+    Google's white teardrop icon
+    (`https://maps.google.com/mapfiles/kml/paddle/wht-blank.png`) tinted via
+    ABGR `<IconStyle><color>` (`ffBBGGRR`), references them via `<styleUrl>`,
+    adds `<ExtendedData>` (`tag`, `tag_color`, `tag_shape`), and appends
+    `Tag: ...` to `<description>` CDATA in strict `ogckml22.xsd` order.
+- **Endpoint Isolation, Caching & Disclaimer**:
+  - Updated [`public/api/export.php`](../public/api/export.php) to emit
+    `Cache-Control: private, no-store` and `Vary: Cookie`, release the session
+    lock early via `session_write_close()`, guard non-string `format` inputs,
+    and fetch user tags via `TagService` only for non-empty GPX/KML exports.
+  - Updated `.export-disclaimer` in
+    [`public/templates/search.html`](../public/templates/search.html) to inform
+    players that GPX and KML downloads include private tags.
+- **Verification**:
+  - Expanded unit, GPX 1.1 XSD, and Playwright E2E coverage in
+    [`backend/tests/TagServiceTest.php`](../backend/tests/TagServiceTest.php),
+    [`backend/tests/ExportServiceTest.php`](../backend/tests/ExportServiceTest.php),
+    [`backend/tests/GpxSchemaTest.php`](../backend/tests/GpxSchemaTest.php), and
+    [`e2e/export.spec.js`](../e2e/export.spec.js).

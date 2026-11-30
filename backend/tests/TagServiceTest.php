@@ -328,4 +328,21 @@ class TagServiceTest extends TestCase
         $this->assertNotEquals($etagA, $etagC);
         $this->assertNotEquals($etagB, $etagC);
     }
+
+    #[Test]
+    public function getTagLabelResolvesAllCanonicalPresetsAndNormalizesInput(): void
+    {
+        $this->assertSame('Blue Star', TagService::getTagLabel('#1a73e8', 'star'));
+        $this->assertSame('Purple Diamond', TagService::getTagLabel(' #8E24AA ', ' Diamond '));
+        $this->assertSame('Orange Triangle', TagService::getTagLabel('#e64a19', 'triangle'));
+        $this->assertSame('Magenta Square', TagService::getTagLabel('#D81B60', 'SQUARE'));
+    }
+
+    #[Test]
+    public function getTagLabelReturnsNullForUnknownOrMismatchedPairs(): void
+    {
+        $this->assertNull(TagService::getTagLabel('#000000', 'star'));
+        $this->assertNull(TagService::getTagLabel('#1a73e8', 'diamond'));
+        $this->assertNull(TagService::getTagLabel('', ''));
+    }
 }

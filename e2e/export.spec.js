@@ -182,11 +182,11 @@ test.describe('Export Functionality', () => {
   });
 
   test('Honors Historical Game Selection from Dropdown', async ({ page }) => {
-    // Intercept the API request to verify the game_id parameter is present
-    const requestPromise = page.waitForRequest(
-      (request) =>
-        request.url().includes('api/export.php') &&
-        request.url().includes('game_id='),
+    // Intercept the API response to verify game_id, cache headers, and tagged GPX
+    const responsePromise = page.waitForResponse(
+      (response) =>
+        response.url().includes('api/export.php') &&
+        response.url().includes('game_id=1'),
     );
 
     // Enter valid bounds for London (Game 1 historical dashpoint GD000-AAAA)
@@ -212,9 +212,13 @@ test.describe('Export Functionality', () => {
     const downloadPromise = page.waitForEvent('download');
     await page.click('#btn-export-gpx', { force: true });
 
-    // Assert the request was made with game_id
-    const request = await requestPromise;
-    expect(request.url()).toContain('game_id=1');
+    // Assert the request/response headers for private non-cacheable export
+    const response = await responsePromise;
+    expect(response.status()).toBe(200);
+    const headers = response.headers();
+    expect(headers['cache-control']).toContain('private');
+    expect(headers['cache-control']).toContain('no-store');
+    expect(headers['vary']).toMatch(/\bCookie\b/i);
 
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe(
@@ -225,11 +229,128 @@ test.describe('Export Functionality', () => {
     const path = await download.path();
     const fileContent = fs.readFileSync(path, 'utf8');
 
-    // Assert valid GPX syntax and the presence of the Game 1 historical point
+    // Assert valid GPX syntax and TestUser's seeded Blue Star tag on GD000-AAAA
     expect(fileContent).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(fileContent).toContain('version="1.1"');
+    expect(fileContent).toContain(
+      'xmlns:gd="https://www.geodashing.org/gpx/1"',
+    );
     expect(fileContent).toContain('<name>GD000-AAAA</name>');
+    expect(fileContent).toContain('<sym>Blue Star</sym>');
+    expect(fileContent).toContain(
+      '<gd:tag color="#1a73e8" shape="star">Blue Star</gd:tag>',
+    );
     expect(fileContent).toContain('</gpx>');
+  });
+
+  test('Includes Private Tags in Historical KML Export and Updates Disclaimer', async ({
+    page,
+  }) => {
+    await expect(page.locator('#view-search .export-disclaimer')).toContainText(
+      'GPX and KML exports include your private tags.',
+    );
+
+    // Enter bounds for London (Game 1 historical dashpoint GD000-AAAA)
+    await page.fill('#search-n', '55.0');
+    await page.fill('#search-s', '50.0');
+    await page.fill('#search-e', '5.0');
+    await page.fill('#search-w', '-5.0');
+
+    await expect(page.locator('#game-switcher-btn')).toBeVisible();
+    await page.click('#game-switcher-btn');
+    await page.click('#game-switcher-popover [data-game-id="1"]');
+    await expect(page.locator('#export-game-info')).toContainText(
+      'Exporting: Game',
+    );
+
+    const downloadPromise = page.waitForEvent('download');
+    await page.click('#btn-export-kml', { force: true });
+
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe(
+      'geodashing_v2_game_1_export.kml',
+    );
+
+    const path = await download.path();
+    const fileContent = fs.readFileSync(path, 'utf8');
+
+    expect(fileContent).toContain('<Style id="tag-star">');
+    expect(fileContent).toContain('<color>ffe8731a</color>');
+    expect(fileContent).toContain(
+      '<href>https://maps.google.com/mapfiles/kml/paddle/wht-blank.png</href>',
+    );
+    expect(fileContent).toContain('<styleUrl>#tag-star</styleUrl>');
+    expect(fileContent).toContain('<ExtendedData>');
+    expect(fileContent).toMatch(
+      /<Data name="tag">\s*<value>Blue Star<\/value>\s*<\/Data>/,
+    );
+    expect(fileContent).toContain('Tag: Blue Star<br>');
+  });
+
+  test('Isolates Private Tags Per User for Untagged GPX and KML Exports', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    try {
+      await page.goto('/#login');
+      await page.fill('#login-username', 'NewUser');
+      await page.fill('#login-password', 'testpass');
+
+      await page.evaluate(() => {
+        const style = document.createElement('style');
+        style.innerHTML =
+          '#cookie-consent-banner { display: none !important; }';
+        document.head.appendChild(style);
+      });
+
+      await Promise.all([
+        page.waitForResponse(
+          (resp) =>
+            resp.url().includes('action=login') && resp.status() === 200,
+        ),
+        page.click('#btn-submit-login'),
+      ]);
+      await page.waitForURL('**/#home');
+
+      await page.goto('/#search');
+      await expect(page.locator('#btn-export-gpx')).toBeVisible();
+      await expect(page.locator('#export-game-info')).toContainText(
+        'Exporting: Game',
+        { timeout: 10000 },
+      );
+
+      // Select Game 1 (GD000-AAAA is tagged by TestUser, not NewUser)
+      await page.fill('#search-n', '55.0');
+      await page.fill('#search-s', '50.0');
+      await page.fill('#search-e', '5.0');
+      await page.fill('#search-w', '-5.0');
+      await page.click('#game-switcher-btn');
+      await page.click('#game-switcher-popover [data-game-id="1"]');
+
+      const gpxDownloadPromise = page.waitForEvent('download');
+      await page.click('#btn-export-gpx', { force: true });
+      const gpxDownload = await gpxDownloadPromise;
+      const gpxContent = fs.readFileSync(await gpxDownload.path(), 'utf8');
+
+      expect(gpxContent).toContain('<name>GD000-AAAA</name>');
+      expect(gpxContent).toContain('<sym>Waypoint</sym>');
+      expect(gpxContent).not.toContain('xmlns:gd=');
+      expect(gpxContent).not.toContain('Blue Star');
+
+      const kmlDownloadPromise = page.waitForEvent('download');
+      await page.click('#btn-export-kml', { force: true });
+      const kmlDownload = await kmlDownloadPromise;
+      const kmlContent = fs.readFileSync(await kmlDownload.path(), 'utf8');
+
+      expect(kmlContent).toContain('<name>GD000-AAAA</name>');
+      expect(kmlContent).not.toContain('<Style');
+      expect(kmlContent).not.toContain('<ExtendedData>');
+      expect(kmlContent).not.toContain('Blue Star');
+    } finally {
+      await context.close();
+    }
   });
 
   test('Multi-Stop Route Planner UI Visibility and Swatches', async ({

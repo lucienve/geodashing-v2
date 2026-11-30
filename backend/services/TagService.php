@@ -18,13 +18,13 @@ class TagService
     /**
      * Allowed preset color and shape pairs (Palette Option 1: Google Maps Categories).
      *
-     * @var array<int, array{color: string, shape: string}>
+     * @var array<int, array{color: string, shape: string, name: string}>
      */
     public const array ALLOWED_TAGS = [
-        ['color' => '#1a73e8', 'shape' => 'star'],
-        ['color' => '#8e24aa', 'shape' => 'diamond'],
-        ['color' => '#e64a19', 'shape' => 'triangle'],
-        ['color' => '#d81b60', 'shape' => 'square']
+        ['color' => '#1a73e8', 'shape' => 'star', 'name' => 'Blue Star'],
+        ['color' => '#8e24aa', 'shape' => 'diamond', 'name' => 'Purple Diamond'],
+        ['color' => '#e64a19', 'shape' => 'triangle', 'name' => 'Orange Triangle'],
+        ['color' => '#d81b60', 'shape' => 'square', 'name' => 'Magenta Square']
     ];
 
     /**
@@ -181,6 +181,27 @@ class TagService
     }
 
     /**
+     * Resolves the canonical human-readable label for an allowed color/shape pair.
+     *
+     * @param string $color The hex color code.
+     * @param string $shape The shape identifier.
+     * @return string|null The canonical tag label, or null if not recognized.
+     */
+    public static function getTagLabel(string $color, string $shape): ?string
+    {
+        $normalizedColor = strtolower(trim($color));
+        $normalizedShape = strtolower(trim($shape));
+
+        foreach (self::ALLOWED_TAGS as $allowed) {
+            if ($allowed['color'] === $normalizedColor && $allowed['shape'] === $normalizedShape) {
+                return $allowed['name'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Verifies that the tag color and shape match one of the allowed presets.
      *
      * @param string $color The hex color.
@@ -189,12 +210,7 @@ class TagService
      */
     private function isValidTag(string $color, string $shape): bool
     {
-        foreach (self::ALLOWED_TAGS as $allowed) {
-            if ($allowed['color'] === $color && $allowed['shape'] === $shape) {
-                return true;
-            }
-        }
-        return false;
+        return self::getTagLabel($color, $shape) !== null;
     }
 
     /**

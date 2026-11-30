@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 use App\Services\SearchService;
 use App\Services\ExportService;
+use App\Services\TagService;
 
 // If HTTP executes directly
 if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? '')) {
@@ -19,11 +20,17 @@ if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? '')) {
     require_once __DIR__ . '/../../backend/session.php';
     require_once __DIR__ . '/../../backend/Database.php';
 
+    header('Cache-Control: private, no-store');
+    header('Vary: Cookie');
+
     // Require an active authenticated session
     if (!isset($_SESSION['user_id'])) {
         http_response_code(401);
         exit('Error: Unauthorized. You must be logged in to export dashpoint data.');
     }
+
+    $userId = (int) $_SESSION['user_id'];
+    session_write_close();
 
     // Parse the spatial layout
     $n = filter_var($_GET['n'] ?? '', FILTER_VALIDATE_FLOAT);
@@ -34,8 +41,9 @@ if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? '')) {
     // Parse the game_id constraint
     $gameId = filter_var($_GET['game_id'] ?? null, FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
 
-    // Default the export format to GPX
-    $format = $_GET['format'] ?? 'gpx';
+    // Default the export format to GPX and guard against non-string query arrays
+    $rawFormat = $_GET['format'] ?? 'gpx';
+    $format = is_string($rawFormat) ? $rawFormat : '';
 
     if ($n === false || $s === false || $e === false || $w === false) {
         http_response_code(400);
@@ -52,8 +60,12 @@ if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? '')) {
         $searchService = new SearchService($db);
         $points = $searchService->searchRegion($n, $s, $e, $w, $gameId);
 
+        $userTags = (!empty($points) && ($format === 'gpx' || $format === 'kml'))
+            ? (new TagService($db))->getTagsForUserAndGame($userId, $gameId)
+            : [];
+
         $exportService = new ExportService();
-        $xmlOutput = $exportService->generateXml($points, $format);
+        $xmlOutput = $exportService->generateXml($points, $format, $userTags);
 
         $filenameSuffix = "_game_{$gameId}";
 

@@ -72,4 +72,44 @@ class GpxSchemaTest extends TestCase
 
         $this->assertTrue($isValid, "The generated GPX failed XSD validation. Errors:\n" . $errors);
     }
+
+    /**
+     * Asserts that a GPX document containing both tagged (with gd:tag extensions)
+     * and untagged waypoints passes TopoGrafix GPX 1.1 XSD validation.
+     */
+    #[Test]
+    public function generatedGpxWithPrivateTagsStrictlyAdheresToSchemaDefinition(): void
+    {
+        $points = [
+            ['id' => 'GD001-AAAA', 'lat' => 45.0, 'lon' => -70.0],
+            ['id' => 'GD001-BBBB', 'lat' => 46.0, 'lon' => -71.0],
+            ['id' => 'GD001-CCCC', 'lat' => 47.0, 'lon' => -72.0],
+        ];
+        $userTags = [
+            'GD001-AAAA' => ['color' => '#8e24aa', 'shape' => 'diamond'],
+            'GD001-BBBB' => ['color' => '#1a73e8', 'shape' => 'star'],
+        ];
+
+        $xml = $this->exportService->generateXml($points, 'gpx', $userTags);
+
+        $dom = new DOMDocument();
+        libxml_use_internal_errors(true);
+
+        $dom->loadXML($xml);
+
+        $xsdPath = __DIR__ . '/fixtures/gpx.xsd';
+        $this->assertFileExists($xsdPath, 'The local GPX XSD fixture must exist.');
+
+        $isValid = $dom->schemaValidate($xsdPath);
+
+        $errors = '';
+        if (!$isValid) {
+            foreach (libxml_get_errors() as $error) {
+                $errors .= trim($error->message) . "\n";
+            }
+        }
+        libxml_clear_errors();
+
+        $this->assertTrue($isValid, "The tagged GPX failed XSD validation. Errors:\n" . $errors);
+    }
 }
