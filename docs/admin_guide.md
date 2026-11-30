@@ -40,6 +40,9 @@ parameters parsed from `backend/config.ini`. An administrative layout requires
 the following sections configured:
 
 ```ini
+[config]
+UV_BIN = "/path/to/.local/bin/uv"
+
 [database]
 DB_HOST = "127.0.0.1"
 DB_PORT = "3306"
@@ -50,6 +53,8 @@ DB_PASS = "secure_password"
 [mail]
 GOOGLE_APPLICATION_CREDENTIALS = "backend/gcp-credentials.json"
 MAILING_LIST_ADDRESS = "tracker@geodashing.org"
+GOOGLE_GROUP_ADMIN_USER = "tracker@geodashing.org"
+GOOGLE_GROUP_KEY = "dashers@geodashing.org"
 
 [google]
 GOOGLE_MAPS_API_KEY = "AIzaSy..."
@@ -57,16 +62,34 @@ GOOGLE_MAPS_API_KEY = "AIzaSy..."
 [gemini]
 GEMINI_API_KEY = "AIzaSy..."
 GEMINI_MODEL = "gemini-4-hydrogen"
+GEMINI_EVAL_MODEL = "gemini-4-carbon"
 GEMINI_THINKING_LEVEL = "high"
 GEMINI_PROJECT_ID = "your-gcp-project-id"
+
+[reroll]
+REROLL_ENABLED = true
+REROLL_MAX_RADIUS_KM = 10.0
+REROLL_MAX_PER_PLAYER = 3
+REROLL_NOTIFICATION_EMAIL = "tracker@geodashing.org"
+
+[game]
+DEFAULT_DASHPOINT_COUNT = 35000
+TIMEZONE = "America/New_York"
+SEND_TURNOVER_ANNOUNCEMENT = true
+
+[gcs]
+GCS_MAP_DATA_BUCKET_NAME = "geodashing-v2-map-data"
+ROADS_GPKG_PATH = "data/world_drivable_roads.gpkg"
+WATER_GPKG_PATH = "data/world_osm_water.gpkg"
 ```
 
 ---
 
 ## 2. Deep Dive: Administrative Command Line Utilities
 
-The system relies on six primary backend utilities to manage the lifecycle of
-games, validate generated resources, and distribute notifications.
+The system relies on several backend utilities to manage game lifecycles,
+validate generated summaries, prepare spatial datasets, and maintain player
+notifications.
 
 ### A. `generate_game.py` (Game Generator Engine)
 
@@ -142,16 +165,18 @@ database.
      OpenStreetMap dataset (`data/world_osm_water.gpkg`, containing `land` and
      `water` layers). The dataset must be $\le 6$ months old (180 days) or
      execution fails immediately.
-   - Projects both land and water datasets to a Cylindrical Equal-Area
-     coordinate system (`EPSG:6933`) and subdivides them using a grid-based
-     approach (`subdivide_geometry` with a max size of 1,000,000m) to minimize
-     vertex complexity per feature.
-   - Performs a fast **Point-in-Polygon (PIP)** vectorized check using prepared
-     geometries to immediately accept dry land coordinates (about 30% of
-     points), avoiding buffering for 99% of valid points.
-   - For boundary/ocean candidates, queries the `STRtree` spatial index bounding
-     boxes and performs localized intersection tests (using 100m buffers) to
-     identify valid near-shore points.
+   - Uses `GpkgSpatialFilter` to stream SQLite R-tree envelopes
+     (`rtree_land_geom`, `rtree_water_geom`) from disk without loading all
+     polygons into memory, keeping peak RAM under 1.55 GB (see
+     [spatial_filtering_analysis.md](spatial_filtering_analysis.md)).
+   - Rejects open-ocean candidates immediately via `land_tree` envelope checks
+     without reading SQLite WKB blobs. For remaining candidates, fetches only
+     locally intersecting polygons via a 256-entry LRU cache, clips them to the
+     search box, projects to Cylindrical Equal-Area (`EPSG:6933`), and checks a
+     100m coastal buffer.
+   - An in-memory `SpatialFilter` (using `subdivide_geometry` and selective
+     polygon preparation) serves as a fallback for bounding-box-clipped queries
+     such as `reroll_dashpoint.py`.
 3. **Profanity Filtering & ID Generation**:
    - Generates systematic alphanumeric sequence IDs prefixed by the game context
      (e.g., `GD001-ABCD`).
@@ -203,7 +228,8 @@ The `--rollover` command automates the end-of-month game transition at
 2. **Next Month Preview Generation**: Checks if a preview game exists for the
    upcoming month. If not, it looks up the pre-planned title from
    `data/game_titles.json` (or uses a fallback pattern), generates ~35,000
-   dashpoints, and inserts the new preview game (`is_active = FALSE`).
+   dashpoints using the `grid` algorithm (`60.05` km cells, ignoring `--count`),
+   and inserts the new preview game (`is_active = FALSE`).
 3. **Turnover Announcement Email**: Constructs and dispatches a multipart
    HTML/plain-text announcement email to the player mailing list
    (`MAILING_LIST_ADDRESS`) via the Gmail REST API.
@@ -328,9 +354,13 @@ radius.
 | :--- | :---------------- | :-----: | :-------------------------------------------------------------------------------------------------------------------------- |
 |      | `--lat`           | `float` | **Required.** The latitude coordinate of the original location.                                                             |
 |      | `--lon`           | `float` | **Required.** The longitude coordinate of the original location.                                                            |
-|      | `--max-radius-km` | `float` | The maximum distance (in kilometers) to relocate the point. Defaults to `10.0`.                                             |
+|      | `--max-radius-km` | `float` | The maximum distance (in kilometers) to relocate the point. Defaults to `10.0` (minimum relocation distance is 100 meters). |
 |      | `--water-gpkg`    |  `str`  | Optional path to the water GeoPackage. Defaults to `data/world_osm_water.gpkg` or `config.ini`. Must be $\le 6$ months old. |
+|      | `--output-file`   |  `str`  | Optional file path where the JSON result (`status`, `lat`, `lon`) is also written.                                          |
 |      | `--verbose`       | `flag`  | Enables verbose console logs and progress status messages during execution. Defaults to `False` (silent).                   |
+
+Candidates are validated against a bounding-box-clipped `SpatialFilter`
+(`EPSG:6933`) with a 100m coastal buffer.
 
 ---
 
@@ -349,9 +379,9 @@ initialized.
 
 #### Usage Details
 
-Before executing the script, manually edit the SQL filter statement (line 26)
-inside `backend/scripts/catchup_emails.php` to isolate the target subset of
-visits:
+Before executing the script, manually edit the SQL filter statement (lines
+24–30, `WHERE` clause on line 29) inside `backend/scripts/catchup_emails.php` to
+isolate the target subset of visits:
 
 ```php
 // Example: Filter to isolate specific visit IDs logged during migration
@@ -363,6 +393,59 @@ $stmt = $db->query("
     WHERE v.id IN (101, 102, 103)
 ");
 ```
+
+---
+
+### G. `sync_mailing_list.php` (Google Group Mailing List Synchronizer)
+
+CLI-only PHP utility that reconciles verified player accounts in MySQL against
+the `dashers@geodashing.org` Google Group via `GoogleGroupService`.
+
+- **Location**: `backend/scripts/sync_mailing_list.php`
+- **Execution Command**:
+
+  ```bash
+  # Preview changes (default mode)
+  php backend/scripts/sync_mailing_list.php [--dry-run] [--all-verified]
+
+  # Apply membership and database updates
+  php backend/scripts/sync_mailing_list.php --execute [--all-verified]
+  ```
+
+- **Flags**:
+  - `--dry-run`: Previews discrepancies without modifying Google Groups or MySQL
+    (default).
+  - `--execute`: Enrolls missing players in the Google Group and updates
+    `subscribe_group = 1` in MySQL.
+  - `--all-verified`: Targets all verified players (`is_verified = 1`) instead
+    of only opted-in users (`subscribe_group = 1`).
+  - `-h`, `--help`: Prints usage instructions.
+
+---
+
+### H. `recreate_thumbnails.php` (EXIF Thumbnail Repair Utility)
+
+One-off PHP utility that scans visit photos in MySQL, detects images with EXIF
+`Orientation > 1`, regenerates oriented 800px thumbnails via `MediaService`, and
+re-uploads the `_thumb` objects to Google Cloud Storage.
+
+- **Location**: `backend/scripts/recreate_thumbnails.php`
+- **Execution Command**:
+
+  ```bash
+  php backend/scripts/recreate_thumbnails.php
+  ```
+
+---
+
+### I. Spatial Dataset Preparation (`prepare_water.py` & `prepare_roads.py`)
+
+Both OpenStreetMap GeoPackage datasets (`data/world_osm_water.gpkg` and
+`data/world_drivable_roads.gpkg`) can be built locally or compiled on Google
+Cloud Batch Spot VMs via `backend/scripts/submit_water_batch_job.sh` and
+`backend/scripts/submit_roads_batch_job.sh`. See
+[data/README.md](../data/README.md) for full CLI flags, Cloud Batch commands,
+and the 7-day GCS staging workflow.
 
 ---
 

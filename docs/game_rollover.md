@@ -58,7 +58,7 @@ synchronize development dependencies. (Alternatively, you can run
 cd /path/to/geodashing-v2
 
 # Synchronize production dependencies with uv (omitting dev packages)
-uv sync --no-dev
+uv sync --frozen --no-dev
 ```
 
 ---
@@ -279,12 +279,16 @@ the following visual cues:
 
 1. **Current Active Game (June)**: The interactive map displays the June
    dashpoints and the Leaderboard displays standings initialized at 0 points.
-2. **Completed Game (May)**: Clicking the historical list in the header allows
-   selecting the May game, which displays its final leaderboard standings and
-   renders the "📖 READ GAME SUMMARY" modal loaded with your newly uploaded HTML
-   summary.
-3. **Upcoming Preview Game (July)**: July points are visible as inactive preview
-   pins or listed in the upcoming scheduler views if configured.
+2. **Completed Game (May)**: Selecting the May game from the top-nav Game
+   Switcher popover (under the collapsible year archive) or using the
+   leaderboard's chronological stepper (`◀` / `▶`) displays its final standings,
+   shows the floating `#game-context-banner` on `#home`, and renders the "📖
+   READ GAME SUMMARY" modal loaded with your newly uploaded HTML summary.
+3. **Upcoming Preview Game (July)**: Selecting July from the pinned section of
+   the top-nav Game Switcher popover displays the `#game-context-banner`
+   ("PREVIEW MODE"), renders preview dashpoints on the map (read-only for
+   logging, eligible for community rerolls), and shows the preview mode notice
+   on the leaderboard alongside the `↩ Return to Active Game` shortcut.
 
 #### 2. Workspace Cleanup
 

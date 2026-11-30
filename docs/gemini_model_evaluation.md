@@ -1,7 +1,8 @@
 # Gemini Model and System Instructions Evaluation Suite
 
-This directory contains an on-demand end-to-end evaluation suite to validate new
-Gemini models and changes to
+This repository includes an on-demand end-to-end evaluation suite in
+[test_summary_evaluation.py](../backend/tests/test_summary_evaluation.py) to
+validate new Gemini models and changes to
 [summary_system_instructions.txt](../data/summary_system_instructions.txt).
 Since generative LLM outputs are qualitative and non-deterministic, this suite
 checks correctness via strict rule assertions and an LLM-as-a-Judge model rather
@@ -24,8 +25,9 @@ inadvertently introduce:
    input logs.
 
 This suite runs candidate models against a static benchmark of historical games
-(located in [summary_examples](../data/summary_examples/)) to catch these
-regressions before deploying prompt or model changes to production.
+(`game_1`, `game_2`, `game_4`, and `game_5` in
+[summary_examples](../data/summary_examples/)) to catch these regressions before
+deploying prompt or model changes to production.
 
 ---
 
@@ -68,14 +70,14 @@ environment variable:
 
 ```bash
 # Run the evaluation suite in verbose mode
-RUN_LIVE_API_EVAL=1 pytest backend/tests/test_summary_evaluation.py -v
+RUN_LIVE_API_EVAL=1 uv run pytest backend/tests/test_summary_evaluation.py -v
 ```
 
 ---
 
 ## How it Works
 
-The evaluation is executed across three sequential check tiers:
+The evaluation is executed across two sequential check tiers:
 
 ### Tier 1: Deterministic Checks
 

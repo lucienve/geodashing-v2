@@ -52,7 +52,7 @@ Ensure all code and syntax is explicitly compatible with the following versions:
   directory at the project root. Run tests via `composer run test`.
 - **Linting:** Run `composer run lint` to invoke `phpcs` against modified PHP
   files, and `composer run lint:fix` to auto-format.
-- **Dependencies:** Use 'composer' for installing dependences. Make sure to
+- **Dependencies:** Use 'composer' for installing dependencies. Make sure to
   separate development and production requirements.
 - **Database Rules:** Connect using the native MySQL driver (e.g. PDO). **Do not
   use an ORM**. You must use prepared statements for all database interactions.

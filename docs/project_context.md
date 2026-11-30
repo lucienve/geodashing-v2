@@ -12,9 +12,10 @@ geographic games where they are tasked with reaching randomly generated
 - **Core Stack**:
   - **Frontend**: Vanilla JS (ES6+), Semantic HTML5, Vanilla CSS3. **No Heavy
     Frameworks** (React/Vue/etc. are strictly prohibited). Logic is decoupled
-    into separate files (`api.js`, `app.js`, `controllers.js`, `map.js`).
-    Node.js **24.16.0** is enforced via `.nvmrc` for local tooling, linting, and
-    E2E testing.
+    into separate files (`analytics.js`, `api.js`, `visibility-manager.js`,
+    `draft-storage.js`, `controllers.js`, `app.js`, `map.js`). Node.js
+    **24.18.0** is pinned via `.nvmrc` for local tooling, linting, and E2E
+    testing.
   - **Backend**: Primary API layer written in **PHP 8.5** (`public/api`)
     supplemented with **Python 3.15** (pinned via `.python-version`) for
     server-side scripts / game generation algorithms (`generate_game.py`). `uv`
@@ -25,6 +26,14 @@ geographic games where they are tasked with reaching randomly generated
     securely handled via explicit parameterized statements.
   - **Media Storage**: Google Cloud Storage buckets handle user-uploaded photos
     directly via PHP APIs.
+  - **AI Summaries**: Google GenAI Interactions API via `google-genai`,
+    defaulting to `gemini-4-hydrogen` (`high` thinking level) for generation and
+    `gemini-4-carbon` for evaluation.
+  - **Spatial Datasets**: OpenStreetMap-derived GeoPackages
+    (`data/world_osm_water.gpkg` and `data/world_drivable_roads.gpkg`) compiled
+    via Cloud Batch Spot VMs with strict 6-month freshness gates.
+  - **Infrastructure as Code**: Terraform (`terraform/`) managing GCP storage
+    buckets, IAM bindings, Artifact Registry, and Google API keys.
 - **Security Posture**:
   - Centralized session handling (`session.php`) enforces `SameSite=Strict`
     rules and oversees a global CSRF token architecture.
@@ -575,7 +584,7 @@ geographic games where they are tasked with reaching randomly generated
 - Aligned the Python codebase in the project for full compliance with the
   updated style guide and strict typing rules.
 - Added development requirements for type checking via `mypy` and `pyright` in
-  [requirements-dev.txt](../requirements-dev.txt).
+  `requirements-dev.txt` (later migrated to `pyproject.toml`).
 - Configured path resolution using a root-level [pytest.ini](../pytest.ini) and
   [pyrightconfig.json](../pyrightconfig.json).
 - Refactored imports in all Python scripts and test files to strictly use
@@ -708,10 +717,14 @@ geographic games where they are tasked with reaching randomly generated
 - Added explicit root-level `permissions: { contents: read }` configurations to
   all workflow files:
   - [.github/workflows/ci-e2e.yml](../.github/workflows/ci-e2e.yml)
-  - [.github/workflows/ci-js-lint.yml](../.github/workflows/ci-js-lint.yml)
-  - [.github/workflows/ci-php.yml](../.github/workflows/ci-php.yml)
-  - [.github/workflows/ci-python.yml](../.github/workflows/ci-python.yml)
-  - [.github/workflows/typecheck.yml](../.github/workflows/typecheck.yml)
+  - `.github/workflows/ci-js-lint.yml` (later consolidated into
+    `ci-verification.yml`)
+  - `.github/workflows/ci-php.yml` (later consolidated into
+    `ci-verification.yml`)
+  - `.github/workflows/ci-python.yml` (later consolidated into
+    `ci-verification.yml`)
+  - `.github/workflows/typecheck.yml` (later consolidated into
+    `ci-verification.yml`)
 - Verified that all workflows retain their exact functionality and pass all
   local test, linting, and type checking pipelines.
 
@@ -761,7 +774,7 @@ geographic games where they are tasked with reaching randomly generated
   accept points on land, followed by localized `STRtree` bounding box checks and
   buffer intersections only for boundary candidates.
 - Explicitly added `numpy>=2.4.6` to the python dependencies inside
-  [requirements.txt](../requirements.txt).
+  `requirements.txt` (later migrated to `pyproject.toml`).
 - Updated [admin_guide.md](admin_guide.md) documenting the optimized
   hierarchical spatial indexing mechanics.
 - Verified that all 32 Python pytest unit tests, linters, and type checkers pass
@@ -771,8 +784,8 @@ geographic games where they are tasked with reaching randomly generated
 
 - Integrated the `pre-commit` framework to unify the local and remote code
   verification pipelines.
-- Added `pre-commit` to development dependencies inside
-  [requirements-dev.txt](../requirements-dev.txt).
+- Added `pre-commit` to development dependencies inside `requirements-dev.txt`
+  (later migrated to `pyproject.toml`).
 - Configured a root-level [.pre-commit-config.yaml](../.pre-commit-config.yaml)
   containing local system-level hooks for Python linting (`pylint`), type
   checking (`mypy`, `pyright`), unit testing (`pytest`), JavaScript linting
@@ -889,10 +902,9 @@ geographic games where they are tasked with reaching randomly generated
   ([config.ini.example](../backend/config.ini.example)) and documentation
   ([admin_guide.md](admin_guide.md),
   [gemini_model_evaluation.md](gemini_model_evaluation.md)).
-- Updated repository Gemini rules
-  ([gemini_api.md](../.agents/rules/gemini_api.md)) to mandate stripping
-  deprecated sampling parameters (`temperature`, `top_p`, `top_k`) and
-  prohibiting prefilled `model` turns.
+- Updated repository Gemini rules (`.agents/rules/gemini_api.md`, later moved to
+  global rules) to mandate stripping deprecated sampling parameters
+  (`temperature`, `top_p`, `top_k`) and prohibiting prefilled `model` turns.
 
 ### 53. Dashpoint Reroll during Game Preview (#67)
 
@@ -2064,7 +2076,7 @@ geographic games where they are tasked with reaching randomly generated
       synchronized [.pre-commit-config.yaml](../.pre-commit-config.yaml) and
       [.github/workflows/ci-e2e.yml](../.github/workflows/ci-e2e.yml).
 
-### 51. Google Cloud Asset Audit & Terraform Infrastructure Management
+### 87. Google Cloud Asset Audit & Terraform Infrastructure Management
 
 - Audited all existing Google Cloud infrastructure assets for project
   `geodashing-v2` (project number `927002408097`). Identified active assets
@@ -2100,7 +2112,7 @@ geographic games where they are tasked with reaching randomly generated
 - Verified configuration using `terraform fmt`, `terraform init -backend=false`,
   `terraform validate`, and the unified `pre-commit` verification suite.
 
-### 52. Multi-Stop Google Maps Route Export by Private Mark (Issue #132)
+### 88. Multi-Stop Google Maps Route Export by Private Mark (Issue #132)
 
 - Implemented client-side multi-stop Google Maps route generation
   (`https://www.google.com/maps/dir/?api=1&...`) inside the `#search` (Export
@@ -2135,7 +2147,7 @@ geographic games where they are tasked with reaching randomly generated
   - Added comprehensive Playwright E2E coverage in
     [export.spec.js](../e2e/export.spec.js).
 
-### 87. Grid-Based Dashpoint Generation (Issue #142)
+### 89. Grid-Based Dashpoint Generation (Issue #142)
 
 - Implemented an optional, grid-based dashpoint generation algorithm in
   [generate_game.py](../backend/scripts/generate_game.py) inspired by Scout's
@@ -2169,7 +2181,7 @@ geographic games where they are tasked with reaching randomly generated
 - Verified that all Python unit tests, linters (Pylint 10.00/10 with zero
   suppressions), and type checkers (Mypy, Pyright) pass with zero errors.
 
-### 88. Supplemental Natural Earth 1:10m Lake Exclusions (Issue #143)
+### 90. Supplemental Natural Earth 1:10m Lake Exclusions (Issue #143)
 
 - Integrated Natural Earth's 1:10m regional lake and reservoir supplemental
   datasets (`ne_10m_lakes_australia.zip`, `ne_10m_lakes_europe.zip`, and
@@ -2193,7 +2205,7 @@ geographic games where they are tasked with reaching randomly generated
 - Verified that all Python unit tests, linters (Pylint 10.00/10 with zero
   suppressions), and type checkers pass with zero errors.
 
-### 89. Road-Proximity Dashpoint Generation Algorithm (`--algorithm road-proximity`)
+### 91. Road-Proximity Dashpoint Generation Algorithm (`--algorithm road-proximity`)
 
 - Implemented an alternate dashpoint generation algorithm
   (`--algorithm road-proximity`) on branch `feat/new-road-algo` combining the
@@ -2275,7 +2287,7 @@ geographic games where they are tasked with reaching randomly generated
   `--algorithm road-proximity` as an opt-in game generation strategy while
   preserving the default `random` algorithm across all operations.
 
-### 90. Permanent Enablement of Private Dashpoint Tagging
+### 92. Permanent Enablement of Private Dashpoint Tagging
 
 - Permanently enabled the private dashpoint tagging feature (`tags`) across the
   entire application, removing the feature flag gating and allowlist logic:
@@ -2492,7 +2504,7 @@ geographic games where they are tasked with reaching randomly generated
     `grid` algorithm while streamlining its signature to 4 parameters and
     maintaining full Pylint design compliance.
 
-### 91. Pre-Commit and Pre-Push Hook Stage Split
+### 93. Pre-Commit and Pre-Push Hook Stage Split
 
 - Restructured [.pre-commit-config.yaml](../.pre-commit-config.yaml) to decouple
   fast formatters and syntax linters from long-running static analyzers and unit
@@ -2526,7 +2538,7 @@ geographic games where they are tasked with reaching randomly generated
     across all files, as well as `pytest` and `phpunit` test suites, confirming
     clean exit codes of 0 across all tools.
 
-### 92. Feature Summary Email Workspace Skill & `.agents` Tracking
+### 94. Feature Summary Email Workspace Skill & `.agents` Tracking
 
 - Defined a dedicated workspace skill in
   `../.agents/skills/feature-summary-email/SKILL.md` to persist the monthly
@@ -2546,7 +2558,7 @@ geographic games where they are tasked with reaching randomly generated
   to allow workspace skills and agent configurations to be tracked in version
   control.
 
-### 93. Removal of Natural Earth Fallbacks & GeoPackage Freshness Enforcement
+### 95. Removal of Natural Earth Fallbacks & GeoPackage Freshness Enforcement
 
 - **Deprecation of `ne_10m_*` Fallbacks**:
   - Removed all fallback code paths targeting legacy Natural Earth shapefiles
@@ -2596,7 +2608,7 @@ geographic games where they are tasked with reaching randomly generated
     [RerollServiceTest.php](../backend/tests/RerollServiceTest.php) to validate
     freshness checking and CLI command construction.
 
-### 94. Data Directory Cleanup, `.gitignore` Tracking Inversion, and Dataset Documentation
+### 96. Data Directory Cleanup, `.gitignore` Tracking Inversion, and Dataset Documentation
 
 - **Data Directory Sanitization**:
   - Removed obsolete legacy Natural Earth shapefile archives (`ne_10m_land.zip`,
@@ -2631,7 +2643,7 @@ geographic games where they are tasked with reaching randomly generated
     compilation source (`land-polygons-split-4326.zip`), Google Cloud Batch
     workflow triggers, and the purpose of few-shot summary assets.
 
-### 95. Ephemeral GCS Staging for OSM Datasets & Lifecycle Optimization
+### 97. Ephemeral GCS Staging for OSM Datasets & Lifecycle Optimization
 
 - **Cloud Storage Bucket Reconfiguration (`geodashing-v2-map-data`)**:
   - Reconfigured `resource "google_storage_bucket" "map_data"` in
@@ -2662,7 +2674,7 @@ geographic games where they are tasked with reaching randomly generated
     (leveraging `scp`/`rsync -z` to avoid duplicate GCS egress), while keeping
     `world_drivable_roads.gpkg` strictly on the development machine.
 
-### 96. Scalable Game Switcher Popover & Context Management (Phase 1, #149)
+### 98. Scalable Game Switcher Popover & Context Management (Phase 1, #149)
 
 - **Decoupled Brand & Game Navigation**:
   - Extracted game context switching out of the `<h1>` brand link into an
@@ -2706,7 +2718,7 @@ geographic games where they are tasked with reaching randomly generated
     [`e2e/visit_markers.spec.js`](../e2e/visit_markers.spec.js)) to interact
     with the new popover triggers and assert mobile compact layout constraints.
 
-### 97. Player Profile Collapsible Accordion Game Cards (Phase 2, #149)
+### 99. Player Profile Collapsible Accordion Game Cards (Phase 2, #149)
 
 - **Accessible Collapsible Card Architecture**:
   - Refactored `.profile-game-card` in
@@ -2736,7 +2748,7 @@ geographic games where they are tasked with reaching randomly generated
     expansion states, ARIA toggle attribute updates, and collapse/expand DOM
     visibility transitions on click.
 
-### 98. Non-Active Game Banner, Back-Nav, & Radar Guard (Phase 3, #149)
+### 100. Non-Active Game Banner, Back-Nav, & Radar Guard (Phase 3, #149)
 
 - **Floating Game Context Banner**:
   - Implemented `#game-context-banner` in
@@ -2767,7 +2779,7 @@ geographic games where they are tasked with reaching randomly generated
     appearance, 1-tap active switch, profile back-navigation, and radar
     suppression during inactive game exploration.
 
-### 99. Leaderboard Stepper, Active Shortcut, & Preview Notice (Phase 4, #149)
+### 101. Leaderboard Stepper, Active Shortcut, & Preview Notice (Phase 4, #149)
 
 - **In-View Chronological Game Stepper**:
   - Implemented `.leaderboard-stepper-row` in
@@ -2799,7 +2811,7 @@ geographic games where they are tasked with reaching randomly generated
     boundary disable states, shortcut navigation, and preview notice display
     across desktop and mobile devices.
 
-### 100. Python 3.15 Runtime, Tooling & Container Migration
+### 102. Python 3.15 Runtime, Tooling & Container Migration
 
 - Upgraded the project Python runtime from `3.14` to `3.15` across all
   development, CI, Cloud Batch container, and production environments:
@@ -2822,7 +2834,7 @@ geographic games where they are tasked with reaching randomly generated
     [`.agents/rules/geodashing_rules.md`](../.agents/rules/geodashing_rules.md)
     and [`docs/admin_guide.md`](admin_guide.md).
 
-### 101. Google GenAI 3.1.0 SDK Upgrade (httpx2 Transport & v1 Routing)
+### 103. Google GenAI 3.1.0 SDK Upgrade (httpx2 Transport & v1 Routing)
 
 - Upgraded `google-genai` from `>=2.19.0` to `>=3.1.0` in
   [`pyproject.toml`](../pyproject.toml) and refreshed [`uv.lock`](../uv.lock):
@@ -2842,7 +2854,7 @@ geographic games where they are tasked with reaching randomly generated
     evaluation suite in
     [`backend/tests/test_summary_evaluation.py`](../backend/tests/test_summary_evaluation.py).
 
-### 102. Config-Driven Gemini 4 Carbon Evaluation Judge
+### 104. Config-Driven Gemini 4 Carbon Evaluation Judge
 
 - Removed hardcoded `"gemini-4-argon"` judge fallbacks from
   [`configure_environment()`](../backend/scripts/generate_summary.py) and
@@ -2867,7 +2879,7 @@ geographic games where they are tasked with reaching randomly generated
   requirements in
   [`docs/gemini_model_evaluation.md`](gemini_model_evaluation.md).
 
-### 103. Gemini 4 Hydrogen (High Thinking) Evaluation and Default Adoption
+### 105. Gemini 4 Hydrogen (High Thinking) Evaluation and Default Adoption
 
 - Evaluated Google GenAI's `gemini-4-hydrogen` model at `thinking_level="high"`
   on the end-to-end benchmark evaluation suite
@@ -2887,7 +2899,7 @@ geographic games where they are tasked with reaching randomly generated
   [`docs/admin_guide.md`](admin_guide.md), and
   [`docs/gemini_model_evaluation.md`](gemini_model_evaluation.md).
 
-### 104. Private Dashpoint Tags in GPX and KML Exports (#155)
+### 106. Private Dashpoint Tags in GPX and KML Exports (#155)
 
 - **Canonical Preset Labels (`TagService`)**:
   - Extended `TagService::ALLOWED_TAGS` in
@@ -2927,7 +2939,7 @@ geographic games where they are tasked with reaching randomly generated
     [`backend/tests/GpxSchemaTest.php`](../backend/tests/GpxSchemaTest.php), and
     [`e2e/export.spec.js`](../e2e/export.spec.js).
 
-### 105. Positive Log Reactions (v1) & Post-Login Redirect (#69)
+### 107. Positive Log Reactions (v1) & Post-Login Redirect (#69)
 
 - **Database Schema & E2E Parity**:
   - Extended [`schema.sql`](../schema.sql) with
@@ -2984,7 +2996,7 @@ geographic games where they are tasked with reaching randomly generated
     mobile popover layout without horizontal overflow, and `#profile` opt-out
     hiding/preservation.
 
-### 106. Optional `generate_game.py` Title Resolution via `game_titles.json`
+### 108. Optional `generate_game.py` Title Resolution via `game_titles.json`
 
 - **Shared Title Lookup & Fail-Fast CLI Validation**:
   - Added `lookup_game_title()`, `_resolve_target_month()`, and
@@ -3008,3 +3020,33 @@ geographic games where they are tasked with reaching randomly generated
   - Updated [`docs/admin_guide.md`](admin_guide.md) and
     [`docs/game_rollover.md`](game_rollover.md) to reflect optional `--title`
     lookup and remove the outdated 40-character limit note.
+
+### 109. Documentation & Code Comment Audit (Phase 1: Markdown Docs & Rules)
+
+- **Repository & Dataset Documentation**:
+  - Added `Documentation` and `Development & Verification` sections with
+    relative links in [`README.md`](../README.md).
+  - Updated [`data/README.md`](../data/README.md) to fix the `prepare_water.py`
+    `--input` flag, scope GeoNames downloads to `data/`, clarify
+    `game_titles.json` and `game_{id}_input.txt` formats, and list `*.gstmp`.
+- **Operations & Evaluation Guides**:
+  - Updated [`docs/admin_guide.md`](admin_guide.md) to sync the
+    `backend/config.ini` snippet with
+    [`config.ini.example`](../backend/config.ini.example), document
+    `GpkgSpatialFilter` on-demand R-tree filtering, add `--output-file` for
+    `reroll_dashpoint.py`, fix `catchup_emails.php` line references, and add
+    sections for `sync_mailing_list.php`, `recreate_thumbnails.php`, and spatial
+    dataset preparation.
+  - Updated [`docs/game_rollover.md`](game_rollover.md)
+    (`uv sync --frozen --no-dev` and Step 4 UI verification for the Game
+    Switcher popover, context banner, and leaderboard stepper/preview notice)
+    and [`docs/gemini_model_evaluation.md`](gemini_model_evaluation.md)
+    (`uv run pytest`, 2 sequential tiers, 4 benchmark datasets).
+- **Project Context & Workspace Rules**:
+  - Updated Architectural Decisions in
+    [`docs/project_context.md`](project_context.md) for all 7 frontend JS
+    modules, Node.js `24.18.0`, AI summaries, OSM GeoPackages, and Terraform;
+    converted 8 broken relative links to retired/moved files into inline paths;
+    and renumbered duplicate milestones sequentially (`87`–`109`).
+  - Fixed a typo in
+    [`.agents/rules/geodashing_rules.md`](../.agents/rules/geodashing_rules.md).

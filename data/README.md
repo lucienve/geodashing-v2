@@ -25,8 +25,8 @@ root `.gitignore`:
     SQLite WAL/SHM companion files).
   - OpenStreetMap extracts and shapefile archives: `*.osm.pbf`,
     `land-polygons-split-4326.zip`, and general `*.zip` files.
-  - Temporary or download cache directories: `cache/`, `*.tmp`, `*.part*`, and
-    `*.aria2`.
+  - Temporary or download cache directories: `cache/`, `*.tmp`, `*.part*`,
+    `*.aria2`, and `*.gstmp`.
 
 ---
 
@@ -136,7 +136,7 @@ is used to compile the `land` layer:
 
 ```bash
 uv run python -m backend.scripts.prepare_water \
-  --osm-pbf data/planet-latest.osm.pbf \
+  --input data/planet-latest.osm.pbf \
   --land-zip data/land-polygons-split-4326.zip \
   --output data/world_osm_water.gpkg
 ```
@@ -191,7 +191,8 @@ population center.
 Download and seed the GeoNames files into the local database:
 
 ```bash
-# 1. Download and extract major cities (population > 15,000)
+# 1. Download and extract GeoNames datasets into data/
+cd data
 curl -O http://download.geonames.org/export/dump/cities15000.zip
 unzip cities15000.zip
 rm cities15000.zip
@@ -201,6 +202,7 @@ curl -O http://download.geonames.org/export/dump/admin1CodesASCII.txt
 
 # 3. Download country code mappings
 curl -O http://download.geonames.org/export/dump/countryInfo.txt
+cd ..
 
 # 4. Populate the local database
 uv run python -m backend.scripts.seed_major_cities
@@ -216,8 +218,9 @@ The files below support the monthly game summary generation engine
 
 ### `game_titles.json`
 
-A version-controlled JSON list of creative, thematic titles used during monthly
-game rollover (`game_utils.py`) and CLI initialization (`generate_game.py`).
+A version-controlled JSON object mapping `YYYY-MM` keys to creative, thematic
+titles (alongside a `_prompt` metadata template) used during monthly game
+rollover (`game_utils.py`) and CLI initialization (`generate_game.py`).
 
 ### `summary_system_instructions.txt`
 
@@ -229,8 +232,8 @@ monthly wrap-up emails.
 
 A directory containing paired few-shot interaction examples:
 
-- `game_{id}_input.txt`: Structured game data including final standings, top
-  dashpoints, and player visit log extracts.
+- `game_{id}_input.txt`: Structured game data including the game title, final
+  score rankings, and approved player visit logs.
 - `game_{id}_output.html`: Curated, human-verified HTML output meeting all
   layout, styling, and link conventions.
 

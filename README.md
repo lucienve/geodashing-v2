@@ -46,6 +46,36 @@ Whether you are a veteran dasher from the original GPSgames era or a newcomer
 discovering the challenge for the first time, we invite you to participate. Grab
 your GPS receiver or smartphone, find a dashpoint near you, and join the game.
 
+## Documentation
+
+- [Project Context & Architecture](docs/project_context.md)
+- [Game Administration & Lifecycle Guide](docs/admin_guide.md)
+- [Monthly Game Rollover & Summary Guide](docs/game_rollover.md)
+- [Gemini Model Evaluation Suite](docs/gemini_model_evaluation.md)
+- [Spatial Filtering Architecture & Memory Analysis](docs/spatial_filtering_analysis.md)
+- [Dashpoint Distribution Paper Analysis](docs/dashpoint_distribution_paper_analysis.md)
+- [Datasets & Data Directory Guide](data/README.md)
+
+## Development & Verification
+
+Geodashing V2 uses PHP 8.5 (`public/api/`, `backend/services/`), Python 3.15
+managed with `uv` (`backend/scripts/`), MySQL 8.4 (`schema.sql`), and Vanilla
+ES6+ JavaScript, HTML5, and CSS3 (`public/`) tested under Node.js 24.
+
+```bash
+# Install dependencies
+uv sync
+composer install
+npm install
+
+# Run pre-commit (formatters and fast linters) and pre-push (static analysis and unit tests)
+uv run pre-commit run --all-files --hook-stage pre-commit
+uv run pre-commit run --all-files --hook-stage pre-push
+
+# Run Playwright E2E tests (requires Docker stack in e2e/docker-compose.yml)
+npx playwright test --reporter=list
+```
+
 ---
 
 _Geodashing was originally created by Scout. This reimplementation is not
