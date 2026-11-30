@@ -182,9 +182,21 @@ function mountVisitReactionsBar(
       itemBtn.type = 'button';
       itemBtn.className = 'reaction-picker-item';
       itemBtn.dataset.reactionType = meta.type;
+      itemBtn.title = meta.label;
       itemBtn.setAttribute('aria-label', meta.label);
       itemBtn.setAttribute('aria-pressed', 'false');
-      itemBtn.textContent = meta.emoji;
+
+      const emojiSpan = document.createElement('span');
+      emojiSpan.className = 'reaction-picker-emoji';
+      emojiSpan.setAttribute('aria-hidden', 'true');
+      emojiSpan.textContent = meta.emoji;
+
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'reaction-picker-label';
+      labelSpan.textContent = meta.label;
+
+      itemBtn.appendChild(emojiSpan);
+      itemBtn.appendChild(labelSpan);
       itemBtn.addEventListener('click', () => {
         toggleReaction(meta.type);
         if (pickerEl && typeof pickerEl.hidePopover === 'function') {

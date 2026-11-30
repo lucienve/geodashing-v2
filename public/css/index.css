@@ -3812,23 +3812,35 @@ body, html {
 
 .reaction-picker-popover:popover-open {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
+  flex-direction: column;
+  gap: 0.35rem;
 }
 
 .reaction-picker-item {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 40px;
-  min-height: 40px;
-  padding: 0.25rem 0.5rem;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 36px;
+  padding: 0.35rem 0.65rem;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.05);
   color: #ffffff;
-  font-size: 1.15rem;
+  font-size: 0.85rem;
+  line-height: 1.2;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.reaction-picker-emoji {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.reaction-picker-label {
+  color: #e2e8f0;
 }
 
 .reaction-picker-item:hover,

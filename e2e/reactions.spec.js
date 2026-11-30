@@ -209,6 +209,11 @@ test.describe('Positive Log Reactions & Redirect', () => {
 
       const picker = targetCard.locator('.reaction-picker-popover');
       await expect(picker).toBeVisible();
+      await expect(picker).toContainText('Like');
+      await expect(picker).toContainText('Great Photo');
+      await expect(picker).toContainText('Great Story');
+      await expect(picker).toContainText('Tough Trek');
+      await expect(picker).toContainText('Funny');
 
       const hasOverflowBefore = await page.evaluate(
         () =>
