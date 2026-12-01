@@ -10,6 +10,7 @@ dashpoint rerolling.
 """
 
 import argparse
+import logging
 import os
 import shutil
 import sqlite3
@@ -27,8 +28,11 @@ import shapely
 import shapely.geometry
 import shapely.strtree
 
+import backend.scripts.logging_utils
 import backend.scripts.prepare_roads
 import backend.scripts.road_proximity
+
+LOGGER = logging.getLogger(__name__)
 
 DEFAULT_WATER_GPKG_PATH = 'data/world_osm_water.gpkg'
 DEFAULT_GCS_BUCKET = 'geodashing-v2-map-data'
@@ -186,8 +190,10 @@ def fetch_or_cache_land_polygons_zip(
             object_name=cache_object,
         )
         if cached_size is not None:
-            print(
-                f"Found fresh GCS land polygons cache gs://{bucket_name}/{cache_object}."
+            LOGGER.info(
+                "Found fresh GCS land polygons cache gs://%s/%s.",
+                bucket_name,
+                cache_object,
             )
             backend.scripts.prepare_roads.download_roads_from_gcs(
                 dest_path,
@@ -197,14 +203,14 @@ def fetch_or_cache_land_polygons_zip(
             )
             if verify_land_zip(dest_path, expected_size=cached_size):
                 return dest_path
-            print(
+            LOGGER.warning(
                 "Cached GCS land polygons failed verification; redownloading.")
 
     part_path = f"{dest_path}.part"
     if os.path.exists(part_path):
         os.remove(part_path)
 
-    print(f"Downloading {LAND_POLYGONS_URL} to {part_path}...")
+    LOGGER.info("Downloading %s to %s...", LAND_POLYGONS_URL, part_path)
     if shutil.which('aria2c'):
         cmd = [
             'aria2c',
@@ -232,8 +238,10 @@ def fetch_or_cache_land_polygons_zip(
 
     if bucket_name:
         try:
-            print(
-                f"Caching land polygons zip to gs://{bucket_name}/{cache_object}..."
+            LOGGER.info(
+                "Caching land polygons zip to gs://%s/%s...",
+                bucket_name,
+                cache_object,
             )
             backend.scripts.prepare_roads.upload_roads_to_gcs(
                 dest_path,
@@ -242,7 +250,7 @@ def fetch_or_cache_land_polygons_zip(
                 object_name=cache_object,
             )
         except (OSError, RuntimeError) as exc:
-            print(f"Warning: Caching land zip to GCS failed ({exc}).")
+            LOGGER.warning("Caching land zip to GCS failed (%s).", exc)
 
     return dest_path
 
@@ -272,8 +280,11 @@ def fetch_cached_filtered_water_pbf(
     if cached_size is None:
         return False
 
-    print(
-        f"Found fresh GCS water cache gs://{bucket_name}/{cache_object} ({cached_size} bytes)."
+    LOGGER.info(
+        "Found fresh GCS water cache gs://%s/%s (%d bytes).",
+        bucket_name,
+        cache_object,
+        cached_size,
     )
     try:
         backend.scripts.prepare_roads.download_roads_from_gcs(
@@ -286,7 +297,7 @@ def fetch_cached_filtered_water_pbf(
             dest_path, expected_size=cached_size)
         return True
     except (OSError, RuntimeError) as exc:
-        print(f"Warning: Downloading cached filtered water PBF failed: {exc}")
+        LOGGER.warning("Downloading cached filtered water PBF failed: %s", exc)
         if os.path.exists(dest_path):
             os.remove(dest_path)
         return False
@@ -322,20 +333,24 @@ def filter_planet_water_pbf(
     cmd_osmium = (['osmium', 'tags-filter', input_pbf] +
                   list(OSMIUM_WATER_FILTER_EXPRESSIONS) +
                   ['-o', part_path, '--output-format=pbf', '--overwrite'])
-    print(f"Running osmium tags-filter on {input_pbf}...")
+    LOGGER.info("Running osmium tags-filter on %s...", input_pbf)
     subprocess.run(cmd_osmium, check=True)
     backend.scripts.prepare_roads.verify_pbf_download(part_path,
                                                       expected_size=0)
     os.replace(part_path, output_pbf)
 
     if delete_input and os.path.exists(input_pbf):
-        print(f"Deleting raw planet PBF {input_pbf} to free disk space...")
+        LOGGER.info("Deleting raw planet PBF %s to free disk space...",
+                    input_pbf)
         os.remove(input_pbf)
 
     if bucket_name:
         try:
-            print(f"Caching filtered water PBF to gs://{bucket_name}/"
-                  f"{DEFAULT_GCS_FILTERED_WATER_CACHE_OBJECT}...")
+            LOGGER.info(
+                "Caching filtered water PBF to gs://%s/%s...",
+                bucket_name,
+                DEFAULT_GCS_FILTERED_WATER_CACHE_OBJECT,
+            )
             backend.scripts.prepare_roads.upload_roads_to_gcs(
                 output_pbf,
                 bucket_name,
@@ -343,7 +358,7 @@ def filter_planet_water_pbf(
                 object_name=DEFAULT_GCS_FILTERED_WATER_CACHE_OBJECT,
             )
         except (OSError, RuntimeError) as exc:
-            print(f"Warning: Caching filtered water PBF failed: {exc}")
+            LOGGER.warning("Caching filtered water PBF failed: %s", exc)
 
     return output_pbf
 
@@ -383,7 +398,8 @@ def extract_osm_water_and_land(water_pbf: str,
         where_clause = build_water_where_clause()
 
         # Extract 'water' layer from PBF multipolygons
-        print(f"Extracting 'water' layer from {water_pbf} to {part_gpkg}...")
+        LOGGER.info("Extracting 'water' layer from %s to %s...", water_pbf,
+                    part_gpkg)
         cmd_water = [
             'ogr2ogr',
             '-f',
@@ -414,13 +430,13 @@ def extract_osm_water_and_land(water_pbf: str,
         _run_ogr_step(cmd_water, work_dir)
 
     if delete_inputs and os.path.exists(water_pbf):
-        print(f"Deleting filtered water PBF {water_pbf}...")
+        LOGGER.info("Deleting filtered water PBF %s...", water_pbf)
         os.remove(water_pbf)
 
     # Append 'land' layer from land-polygons-split-4326.zip
     abs_land_zip = os.path.abspath(land_zip)
     vsi_shp = f"/vsizip/{abs_land_zip}/{LAND_POLYGONS_SHP_MEMBER}"
-    print(f"Appending 'land' layer from {vsi_shp} to {part_gpkg}...")
+    LOGGER.info("Appending 'land' layer from %s to %s...", vsi_shp, part_gpkg)
     cmd_land = [
         'ogr2ogr',
         '-update',
@@ -443,7 +459,7 @@ def extract_osm_water_and_land(water_pbf: str,
     _run_ogr_step(cmd_land, work_dir)
 
     if delete_inputs and os.path.exists(land_zip):
-        print(f"Deleting land polygons zip {land_zip}...")
+        LOGGER.info("Deleting land polygons zip %s...", land_zip)
         os.remove(land_zip)
 
     # Verify both layers exist and have features
@@ -456,7 +472,7 @@ def extract_osm_water_and_land(water_pbf: str,
             f"land={info_land.get('features')}")
 
     os.replace(part_gpkg, output_gpkg)
-    print(f"Successfully compiled {output_gpkg}.")
+    LOGGER.info("Successfully compiled %s.", output_gpkg)
     return output_gpkg
 
 
@@ -609,7 +625,7 @@ def load_and_project_geometries(
         water_gdf = clip_gdf_to_bbox(water_gdf, bbox)
 
     if verbose:
-        print("Projecting land and water geometries to EPSG:6933...")
+        LOGGER.info("Projecting land and water geometries to EPSG:6933...")
     land_proj = _project_and_validate_gdf(land_gdf)
     water_proj = _project_and_validate_gdf(water_gdf)
     return land_proj, water_proj
@@ -788,7 +804,7 @@ def build_spatial_filter(
                                                         bbox=bbox)
 
     if verbose:
-        print("Subdividing land and water geometries...")
+        LOGGER.info("Subdividing land and water geometries...")
     land_sub: list[shapely.geometry.base.BaseGeometry] = []
     for geom in land_proj.geometry:
         if geom is not None and not geom.is_empty:
@@ -800,12 +816,12 @@ def build_spatial_filter(
             water_sub.extend(subdivide_geometry(geom, max_size=1000000.0))
 
     if verbose:
-        print("Building spatial indexes...")
+        LOGGER.info("Building spatial indexes...")
     tree_land = shapely.strtree.STRtree(land_sub)
     tree_water = shapely.strtree.STRtree(water_sub)
 
     if verbose:
-        print("Selectively preparing complex geometries...")
+        LOGGER.info("Selectively preparing complex geometries...")
     prepare_complex_geometries(land_sub)
     prepare_complex_geometries(water_sub)
 
@@ -911,43 +927,51 @@ def _resolve_water_source_pbf(args: argparse.Namespace,
 def main(argv: list[str] | None = None) -> int:
     """CLI execution entry point."""
     args = _parse_cli_args(argv)
-    scratch_dir = os.path.dirname(os.path.abspath(args.output))
-    os.makedirs(scratch_dir, exist_ok=True)
+    with backend.scripts.logging_utils.script_logging(
+            "prepare_water", credentials_path=args.credentials):
+        try:
+            scratch_dir = os.path.dirname(os.path.abspath(args.output))
+            os.makedirs(scratch_dir, exist_ok=True)
 
-    if (args.upload_gcs and not args.force
-            and backend.scripts.prepare_roads.check_gcs_object_cache(
-                args.gcs_bucket,
+            if (args.upload_gcs and not args.force
+                    and backend.scripts.prepare_roads.check_gcs_object_cache(
+                        args.gcs_bucket,
+                        credentials_path=args.credentials,
+                        object_name=args.gcs_object,
+                    ) is not None):
+                LOGGER.info(
+                    "Fresh GeoPackage already exists in GCS. Exiting 0.")
+                return 0
+
+            land_zip = fetch_or_cache_land_polygons_zip(
+                args.land_zip,
+                bucket_name=args.gcs_bucket if args.upload_gcs else None,
+                force=args.force,
                 credentials_path=args.credentials,
-                object_name=args.gcs_object,
-            ) is not None):
-        print("Fresh GeoPackage already exists in GCS. Exiting 0.")
-        return 0
+            )
 
-    land_zip = fetch_or_cache_land_polygons_zip(
-        args.land_zip,
-        bucket_name=args.gcs_bucket if args.upload_gcs else None,
-        force=args.force,
-        credentials_path=args.credentials,
-    )
+            source_pbf = _resolve_water_source_pbf(args, scratch_dir)
 
-    source_pbf = _resolve_water_source_pbf(args, scratch_dir)
+            extract_osm_water_and_land(
+                source_pbf,
+                land_zip,
+                args.output,
+                delete_inputs=args.delete_input,
+            )
 
-    extract_osm_water_and_land(
-        source_pbf,
-        land_zip,
-        args.output,
-        delete_inputs=args.delete_input,
-    )
+            if args.upload_gcs:
+                backend.scripts.prepare_roads.upload_roads_to_gcs(
+                    args.output,
+                    args.gcs_bucket,
+                    credentials_path=args.credentials,
+                    object_name=args.gcs_object,
+                )
 
-    if args.upload_gcs:
-        backend.scripts.prepare_roads.upload_roads_to_gcs(
-            args.output,
-            args.gcs_bucket,
-            credentials_path=args.credentials,
-            object_name=args.gcs_object,
-        )
-
-    return 0
+            return 0
+        except (OSError, RuntimeError, ValueError,
+                subprocess.CalledProcessError) as exc:
+            LOGGER.exception("Water dataset preparation failed: %s", exc)
+            return 1
 
 
 if __name__ == '__main__':

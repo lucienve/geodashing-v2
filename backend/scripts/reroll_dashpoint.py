@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import logging
 import math
 import os
 import sys
@@ -12,8 +13,11 @@ import shapely
 import shapely.geometry
 
 import backend.scripts.generate_game
+import backend.scripts.logging_utils
 import backend.scripts.prepare_water
 import backend.scripts.road_proximity
+
+LOGGER = logging.getLogger(__name__)
 
 # Mean radius of the Earth in kilometers
 EARTH_RADIUS_KM: float = 6371.0
@@ -202,7 +206,7 @@ def main() -> None:
     )
     parser.add_argument("--verbose",
                         action="store_true",
-                        help="Print debug/progress messages to stdout")
+                        help="Emit INFO progress messages to stderr")
     parser.add_argument("--output-file",
                         type=str,
                         default=None,
@@ -212,34 +216,45 @@ def main() -> None:
 
     current_dir = os.path.dirname(os.path.abspath(__file__))
     config_path = os.path.join(current_dir, '../config.ini')
+    with backend.scripts.logging_utils.script_logging(
+            "reroll_dashpoint",
+            config_path,
+            console_level=logging.INFO if args.verbose else logging.CRITICAL +
+            1,
+            cloud_level=logging.INFO,
+    ):
+        try:
+            LOGGER.info("Rerolling dashpoint near (%s, %s) within %.2f km",
+                        args.lat, args.lon, args.max_radius_km)
+            bbox = compute_search_bbox((args.lat, args.lon),
+                                       args.max_radius_km)
+            water_path = backend.scripts.prepare_water.resolve_water_gpkg(
+                args.water_gpkg, config_path=config_path)
+            spatial_filter = backend.scripts.generate_game.build_spatial_filter(
+                water_path, verbose=args.verbose, bbox=bbox)
 
-    try:
-        bbox = compute_search_bbox((args.lat, args.lon), args.max_radius_km)
-        water_path = backend.scripts.prepare_water.resolve_water_gpkg(
-            args.water_gpkg, config_path=config_path)
-        spatial_filter = backend.scripts.generate_game.build_spatial_filter(
-            water_path, verbose=args.verbose, bbox=bbox)
+            new_lat, new_lon = find_valid_reroll_point((args.lat, args.lon),
+                                                       args.max_radius_km,
+                                                       spatial_filter,
+                                                       verbose=args.verbose)
 
-        new_lat, new_lon = find_valid_reroll_point((args.lat, args.lon),
-                                                   args.max_radius_km,
-                                                   spatial_filter,
-                                                   verbose=args.verbose)
-
-        output = {"status": "success", "lat": new_lat, "lon": new_lon}
-        if args.output_file:
-            with open(args.output_file, "w", encoding="utf-8") as f:
-                json.dump(output, f)
-        print(json.dumps(output))
-    except (RuntimeError, ValueError, OSError) as e:
-        output = {"status": "error", "message": str(e)}
-        if args.output_file:
-            try:
+            output = {"status": "success", "lat": new_lat, "lon": new_lon}
+            if args.output_file:
                 with open(args.output_file, "w", encoding="utf-8") as f:
                     json.dump(output, f)
-            except OSError:
-                pass
-        print(json.dumps(output), file=sys.stderr)
-        sys.exit(1)
+            LOGGER.info("Reroll succeeded: (%s, %s)", new_lat, new_lon)
+            print(json.dumps(output))
+        except (RuntimeError, ValueError, OSError) as e:
+            LOGGER.error("Dashpoint reroll failed: %s", e)
+            output = {"status": "error", "message": str(e)}
+            if args.output_file:
+                try:
+                    with open(args.output_file, "w", encoding="utf-8") as f:
+                        json.dump(output, f)
+                except OSError:
+                    pass
+            print(json.dumps(output), file=sys.stderr)
+            sys.exit(1)
 
 
 if __name__ == "__main__":

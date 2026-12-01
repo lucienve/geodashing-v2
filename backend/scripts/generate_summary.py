@@ -3,6 +3,7 @@
 import argparse
 import configparser
 import json
+import logging
 import os
 import sys
 import tempfile
@@ -19,6 +20,9 @@ import mysql.connector
 import mysql.connector.cursor
 
 import backend.scripts.db_utils
+import backend.scripts.logging_utils
+
+LOGGER = logging.getLogger(__name__)
 
 
 class LogEntry(typing.TypedDict):
@@ -167,7 +171,7 @@ def download_file_to_temp(url: str) -> str | None:
             temp_file.write(image_bytes)
             return temp_file.name
     except (urllib.error.URLError, TimeoutError, OSError) as err:
-        print(f"Failed to download image {url}: {err}", file=sys.stderr)
+        LOGGER.warning("Failed to download image %s: %s", url, err)
         return None
 
 
@@ -365,8 +369,8 @@ def _append_photo_parts(parts: list[ContentItem], photos: list[dict[str, str]],
                 })
                 parts.append({"type": "text", "text": "\n"})
             except (google.genai.errors.APIError, OSError, ValueError) as err:
-                print(f"Failed to upload image {full_url} to AI Studio: {err}",
-                      file=sys.stderr)
+                LOGGER.warning("Failed to upload image %s to AI Studio: %s",
+                               full_url, err)
                 parts.append({
                     "type": "text",
                     "text": "(Image could not be processed)\n"
@@ -491,9 +495,9 @@ def write_summary_files(output_dir: str, game_id: int,
     with open(out_path, 'w', encoding='utf-8') as f:
         f.write(summary_html)
 
-    print("Summary generated successfully.")
-    print(f"Input file: {in_path}")
-    print(f"Output file: {out_path}")
+    LOGGER.info("Summary generated successfully.")
+    LOGGER.info("Input file: %s", in_path)
+    LOGGER.info("Output file: %s", out_path)
 
 
 def get_game_data(
@@ -511,8 +515,8 @@ def cleanup_upload_context(upload_context: UploadContext) -> None:
             if os.path.exists(local_file):
                 os.unlink(local_file)
         except OSError as e:
-            print(f"Failed to delete local temp file {local_file}: {e}",
-                  file=sys.stderr)
+            LOGGER.warning("Failed to delete local temp file %s: %s",
+                           local_file, e)
 
     client = upload_context["client"]
     for uploaded_file in upload_context["uploaded_ai_files"]:
@@ -520,9 +524,8 @@ def cleanup_upload_context(upload_context: UploadContext) -> None:
             if uploaded_file.name:
                 client.files.delete(name=uploaded_file.name)
         except (google.genai.errors.APIError, OSError, ValueError) as e:
-            print(
-                f"Failed to delete remote AI Studio file {uploaded_file.name}: {e}",
-                file=sys.stderr)
+            LOGGER.warning("Failed to delete remote AI Studio file %s: %s",
+                           uploaded_file.name, e)
 
 
 def run_summary_generation(args: argparse.Namespace, config_path: str,
@@ -564,26 +567,26 @@ def main() -> None:
                         help="Directory to save the input and output files.")
     args = parser.parse_args()
 
-    if not os.path.isdir(args.output_dir):
-        print(f"Error: Output directory not found: {args.output_dir}",
-              file=sys.stderr)
-        sys.exit(1)
-
     current_dir = os.path.dirname(os.path.abspath(__file__))
     config_path = os.path.join(current_dir, '../config.ini')
     instructions_path = os.path.join(
         current_dir, '../../data/summary_system_instructions.txt')
     examples_dir = os.path.join(current_dir, '../../data/summary_examples/')
 
-    try:
-        run_summary_generation(args, config_path, instructions_path,
-                               examples_dir)
-    except (FileNotFoundError, ValueError, RuntimeError, OSError, TypeError,
-            google.genai.errors.APIError,
-            mysql.connector.Error) as specific_err:
-        print(f"Configuration or Execution Error: {specific_err}",
-              file=sys.stderr)
-        sys.exit(1)
+    with backend.scripts.logging_utils.script_logging("generate_summary",
+                                                      config_path):
+        try:
+            if not os.path.isdir(args.output_dir):
+                LOGGER.error("Output directory not found: %s", args.output_dir)
+                sys.exit(1)
+
+            run_summary_generation(args, config_path, instructions_path,
+                                   examples_dir)
+        except (FileNotFoundError, ValueError, RuntimeError, OSError,
+                TypeError, google.genai.errors.APIError,
+                mysql.connector.Error) as specific_err:
+            LOGGER.error("Configuration or Execution Error: %s", specific_err)
+            sys.exit(1)
 
 
 if __name__ == "__main__":

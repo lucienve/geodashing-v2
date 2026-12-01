@@ -11,7 +11,7 @@ remain strictly locked to the current calendar month.
 
 ### Transition Timeline (e.g. June 1st Transition)
 
-1. **Automated Turnover (00:00:00 America/New_York via Cron)**:
+1. **Automated Turnover (05:00:00 America/New_York via Cron)**:
    - **Promote Current Game**: Activates the existing June game (previously in
      preview mode) and retires the May game.
    - **Seed Next Preview Game**: Generates ~35,000 dashpoints for July using
@@ -35,10 +35,10 @@ remain strictly locked to the current calendar month.
 
 ```mermaid
 graph TD
-    A[Midnight 00:00 NY: Cron Triggers game_utils --rollover] --> B[1. Activate Current Month Preview Game]
+    A[05:00 NY: Cron Triggers game_utils --rollover] --> B[1. Activate Current Month Preview Game]
     B --> C[2. Generate & Seed Next Month Preview Game]
     C --> D[3. Send Turnover Announcement Email to Players]
-    D --> E[4. Stream Logs to Google Cloud Ops Agent]
+    D --> E[4. Stream Structured & Turnover Logs to geodashing-v2]
     E -->|If Failure Occurs| F[GCP Alerting Notifies Admin via Email]
     E -->|On Success| G[Daylight: Admin Generates Completed Month Summary]
     G --> H[generate_summary.py -> upload-summary -> email-summary]
@@ -51,7 +51,10 @@ All commands on the production machine are executed using
 `backend/config.ini`. Passing `--no-sync --no-dev` ensures that `uv` uses the
 production virtual environment as-is without attempting to install or
 synchronize development dependencies. (Alternatively, you can run
-`export UV_NO_SYNC=1` in your production shell session).
+`export UV_NO_SYNC=1` in your production shell session). Whenever
+`pyproject.toml` or `uv.lock` changes (for example, after adding
+`google-cloud-logging`), refresh the production environment before running
+scripts:
 
 ```bash
 # Navigate to the project root on production
@@ -66,14 +69,14 @@ uv sync --frozen --no-dev
 ## Automated Turnover Execution
 
 The production server runs the turnover command automatically at
-`00:00:00 America/New_York` on the 1st of every month via the system cron
+`05:00:00 America/New_York` on the 1st of each month via the system cron
 configuration `/etc/cron.d/geodashing-turnover`:
 
 ```cron
 # /etc/cron.d/geodashing-turnover
 CRON_TZ=America/New_York
-PATH=/path/to/user/.local/bin:/usr/local/bin:/usr/bin:/bin
-0 0 1 * * <deploy-user> cd /path/to/geodashing-v2 && uv run --no-sync --no-dev python -m backend.scripts.game_utils --rollover >> /var/log/geodashing/turnover.log 2>&1
+PATH=/home/lucienve/.local/bin:/home/lucienve/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+0 5 1 * * lucienve cd /home/lucienve/src/geodashing-v2 && uv run --no-sync --no-dev python -m backend.scripts.game_utils --rollover >> /var/log/geodashing/turnover.log 2>&1
 ```
 
 ### Manual Turnover Execution or Simulation

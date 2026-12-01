@@ -351,6 +351,21 @@ def test_shutdown_logging_flushes_closes_and_ignores_transport_errors(
     assert len(package_logger.handlers) == 0
 
 
+def test_script_logging_context_manager_shuts_down_on_exit(
+    tmp_path: pathlib.Path, ) -> None:
+    """Verify script_logging detaches managed handlers when exiting context."""
+    config_file = tmp_path / "config.ini"
+    package_logger = logging.getLogger(
+        backend.scripts.logging_utils.PACKAGE_LOGGER_NAME)
+
+    with backend.scripts.logging_utils.script_logging(
+            "context_test", str(config_file)) as logger:
+        assert logger.name == "backend.scripts.context_test"
+        assert len(package_logger.handlers) == 1
+
+    assert len(package_logger.handlers) == 0
+
+
 def test_missing_credentials_file_falls_back_to_console(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: pathlib.Path,

@@ -5,6 +5,7 @@ import calendar
 import datetime
 import itertools
 import json
+import logging
 import math
 import os
 import sys
@@ -19,9 +20,12 @@ import shapely.geometry.base
 import shapely.strtree
 
 import backend.scripts.db_utils
+import backend.scripts.logging_utils
 import backend.scripts.prepare_roads
 import backend.scripts.prepare_water
 import backend.scripts.road_proximity
+
+LOGGER = logging.getLogger(__name__)
 
 EARTH_RADIUS_KM: float = 6371.0088
 DEFAULT_GRID_SIZE_KM: float = 60.05
@@ -348,15 +352,17 @@ def initialize_new_game(cursor: mysql.connector.cursor.MySQLCursor,
             "Duplicate creation blocked.")
 
     if not is_preview:
-        print("Marking previous games as inactive...")
+        LOGGER.info("Marking previous games as inactive...")
         cursor.execute("UPDATE games SET is_active = FALSE")
-        print(f"Initializing new active game with title '{game_title}'...")
+        LOGGER.info("Initializing new active game with title '%s'...",
+                    game_title)
         insert_game_sql = """
             INSERT INTO games (title, start_time, end_time, is_active)
             VALUES (%s, %s, %s, True)
         """
     else:
-        print(f"Initializing new preview game with title '{game_title}'...")
+        LOGGER.info("Initializing new preview game with title '%s'...",
+                    game_title)
         insert_game_sql = """
             INSERT INTO games (title, start_time, end_time, is_active)
             VALUES (%s, %s, %s, False)
@@ -410,7 +416,7 @@ def seed_database(points: list[shapely.geometry.Point], config_path: str,
     Raises:
         RuntimeError: If database initialization or seeding fails.
     """
-    print("\nConnecting to the database to seed points...")
+    LOGGER.info("Connecting to the database to seed points...")
     try:
         with backend.scripts.db_utils.db_session(config_path) as (conn,
                                                                   cursor):
@@ -426,13 +432,15 @@ def seed_database(points: list[shapely.geometry.Point], config_path: str,
             game_id = initialize_new_game(cursor, game_title, year_val,
                                           month_val, is_preview_val)
 
-            print(
-                f"Bulk inserting {len(points)} Dashpoints for Game ID format GD{game_id:03d}..."
+            LOGGER.info(
+                "Bulk inserting %d Dashpoints for Game ID format GD%03d...",
+                len(points),
+                game_id,
             )
             bulk_insert_dashpoints(cursor, points, game_id, bad_words_path)
 
             conn.commit()
-            print("Database seeding completed successfully!")
+            LOGGER.info("Database seeding completed successfully!")
 
     except Exception as e:
         raise RuntimeError(f"Failed to seed database: {e}") from e
@@ -493,15 +501,18 @@ def generate_valid_dashpoints(
     valid_points: list[shapely.geometry.Point] = []
     batch_size = 50000 if target_count > 10000 else 10000
 
-    print("Generating valid dashpoints...")
+    LOGGER.info("Generating valid dashpoints...")
     while len(valid_points) < target_count:
         raw_points = generate_spherical_points(batch_size)
         valid_indices = spatial_filter.filter_valid_indices(raw_points)
         valid_points.extend(raw_points[i] for i in sorted(valid_indices))
 
         if len(valid_points) % 1000 == 0 or len(valid_points) >= target_count:
-            print(f"Generated {min(len(valid_points), target_count)} / "
-                  f"{target_count} valid dashpoints...")
+            LOGGER.info(
+                "Generated %d / %d valid dashpoints...",
+                min(len(valid_points), target_count),
+                target_count,
+            )
 
     return valid_points[:target_count]
 
@@ -536,7 +547,7 @@ def _execute_pass1(
     """Executes Pass 1 base grid sampling, returning the cells whose initial dart hit water."""
     all_cells = _collect_all_grid_cells(bands)
 
-    print(f"Generated {len(all_cells)} grid cells. Running Pass 1...")
+    LOGGER.info("Generated %d grid cells. Running Pass 1...", len(all_cells))
     pass1_points = [sample_point_in_cell(b, c) for b, c in all_cells]
     valid_indices = spatial_filter.filter_valid_indices(pass1_points)
 
@@ -611,14 +622,16 @@ def generate_grid_dashpoints(
 
     water_cells = _execute_pass1(bands, spatial_filter, neighbor_grid,
                                  accepted_points)
-    print(f"Pass 1 placed {len(accepted_points)} points. "
-          f"Running Pass 2 with {len(water_cells)} water cells...")
+    LOGGER.info(
+        "Pass 1 placed %d points. Running Pass 2 with %d water cells...",
+        len(accepted_points),
+        len(water_cells),
+    )
 
     _execute_pass2(water_cells, bands, spatial_filter, neighbor_grid,
                    accepted_points)
-    print(
-        f"Grid generation completed: {len(accepted_points)} total dashpoints placed."
-    )
+    LOGGER.info("Grid generation completed: %d total dashpoints placed.",
+                len(accepted_points))
 
     rng = np.random.default_rng()
     rng.shuffle(accepted_points)
@@ -657,21 +670,25 @@ def _run_road_placement_passes(
     """Executes Pass 1 and Pass 2 road-proximity candidate placement."""
     pass2_slots, pass2_counts = pass2_data
     if verbose:
-        print(f"Running Pass 1 with {len(land_cells)} land cells...")
+        LOGGER.info("Running Pass 1 with %d land cells...", len(land_cells))
     backend.scripts.road_proximity.place_shuffled_road_cells(
         land_cells, ctx, accepted_points, pass2_counts)
 
     if verbose:
-        print(
-            f"Pass 1 placed {len(accepted_points)} points. "
-            f"Running Pass 2 with {len(pass2_slots)} cardinal bonus slots...")
+        LOGGER.info(
+            "Pass 1 placed %d points. Running Pass 2 with %d cardinal bonus slots...",
+            len(accepted_points),
+            len(pass2_slots),
+        )
     placed_bonus = backend.scripts.road_proximity.place_shuffled_road_cells(
         pass2_slots, ctx, accepted_points, pass2_counts)
 
     if verbose:
-        print(
-            f"Pass 2 placed {placed_bonus} bonus points. "
-            f"Total road-proximity dashpoints placed: {len(accepted_points)}")
+        LOGGER.info(
+            "Pass 2 placed %d bonus points. Total road-proximity dashpoints placed: %d",
+            placed_bonus,
+            len(accepted_points),
+        )
 
 
 def generate_road_proximity_dashpoints(
@@ -707,11 +724,11 @@ def generate_road_proximity_dashpoints(
     accepted_points: list[shapely.geometry.Point] = []
 
     if verbose:
-        print("Classifying spherical grid cells into land and water...")
+        LOGGER.info("Classifying spherical grid cells into land and water...")
     land_cells, water_cells = classify_grid_cells(bands, spatial_filter)
     if verbose:
-        print(f"Grid classified: {len(land_cells)} land cells, "
-              f"{len(water_cells)} water-only cells.")
+        LOGGER.info("Grid classified: %d land cells, %d water-only cells.",
+                    len(land_cells), len(water_cells))
 
     pass2_data = _collect_road_pass2_slots(water_cells, bands, land_cells)
 
@@ -806,49 +823,57 @@ def main() -> None:
     config_path = os.path.join(current_dir, '../config.ini')
     bad_words_path = os.path.join(current_dir, '../../data/bad_words.txt')
 
-    try:
-        target_year, target_month = _resolve_target_month(
-            args.year, args.month)
-        game_title = resolve_game_title(
-            args.title, target_year, target_month,
-            os.path.join(current_dir, '../../data/game_titles.json'))
+    with backend.scripts.logging_utils.script_logging("generate_game",
+                                                      config_path):
+        try:
+            target_year, target_month = _resolve_target_month(
+                args.year, args.month)
+            game_title = resolve_game_title(
+                args.title, target_year, target_month,
+                os.path.join(current_dir, '../../data/game_titles.json'))
 
-        water_path = backend.scripts.prepare_water.resolve_water_gpkg(
-            args.water_gpkg, config_path=config_path)
+            water_path = backend.scripts.prepare_water.resolve_water_gpkg(
+                args.water_gpkg, config_path=config_path)
 
-        if args.algorithm == 'grid':
-            print(
-                f"Generating dashpoints using grid algorithm (size: {args.grid_size} km)..."
-            )
-            points = generate_grid_dashpoints(grid_size_km=args.grid_size,
-                                              water_gpkg_path=water_path)
-        elif args.algorithm == 'road-proximity':
-            print(f"Generating dashpoints using road-proximity algorithm "
-                  f"(size: {args.grid_size} km)...")
-            roads_path = backend.scripts.prepare_roads.resolve_roads_gpkg(
-                args.roads_gpkg, config_path=config_path)
-            points = generate_road_proximity_dashpoints(
-                grid_size_km=args.grid_size,
-                water_gpkg_path=water_path,
-                roads_input=roads_path)
-        else:
-            target = args.count
-            print(f"Generating {target} dashpoints using random algorithm...")
-            points = generate_valid_dashpoints(target_count=target,
-                                               water_gpkg_path=water_path)
+            if args.algorithm == 'grid':
+                LOGGER.info(
+                    "Generating dashpoints using grid algorithm (size: %s km)...",
+                    args.grid_size,
+                )
+                points = generate_grid_dashpoints(grid_size_km=args.grid_size,
+                                                  water_gpkg_path=water_path)
+            elif args.algorithm == 'road-proximity':
+                LOGGER.info(
+                    "Generating dashpoints using road-proximity algorithm (size: %s km)...",
+                    args.grid_size,
+                )
+                roads_path = backend.scripts.prepare_roads.resolve_roads_gpkg(
+                    args.roads_gpkg, config_path=config_path)
+                points = generate_road_proximity_dashpoints(
+                    grid_size_km=args.grid_size,
+                    water_gpkg_path=water_path,
+                    roads_input=roads_path)
+            else:
+                target = args.count
+                LOGGER.info(
+                    "Generating %d dashpoints using random algorithm...",
+                    target,
+                )
+                points = generate_valid_dashpoints(target_count=target,
+                                                   water_gpkg_path=water_path)
 
-        # Upload to MySQL
-        seed_database(points,
-                      config_path,
-                      game_title,
-                      bad_words_path,
-                      year=target_year,
-                      month=target_month,
-                      is_preview=args.preview)
+            # Upload to MySQL
+            seed_database(points,
+                          config_path,
+                          game_title,
+                          bad_words_path,
+                          year=target_year,
+                          month=target_month,
+                          is_preview=args.preview)
 
-    except (FileNotFoundError, RuntimeError, ValueError) as e:
-        print(f"\nExecution Error: {e}")
-        sys.exit(1)
+        except (FileNotFoundError, RuntimeError, ValueError) as e:
+            LOGGER.error("Execution Error: %s", e)
+            sys.exit(1)
 
 
 if __name__ == "__main__":

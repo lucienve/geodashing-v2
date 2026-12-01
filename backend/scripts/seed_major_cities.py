@@ -1,11 +1,15 @@
 """Seed major cities into the database."""
 
+import logging
 import os
 import sys
 
 import mysql.connector
 
 import backend.scripts.db_utils
+import backend.scripts.logging_utils
+
+LOGGER = logging.getLogger(__name__)
 
 
 def load_admin1_codes(filepath: str) -> dict[str, str]:
@@ -19,7 +23,7 @@ def load_admin1_codes(filepath: str) -> dict[str, str]:
     """
     mapping: dict[str, str] = {}
     if not os.path.exists(filepath):
-        print(f"Warning: {filepath} not found.")
+        LOGGER.warning("%s not found.", filepath)
         return mapping
 
     with open(filepath, 'r', encoding='utf-8') as f:
@@ -43,7 +47,7 @@ def load_country_info(filepath: str) -> dict[str, str]:
     """
     mapping: dict[str, str] = {}
     if not os.path.exists(filepath):
-        print(f"Warning: {filepath} not found.")
+        LOGGER.warning("%s not found.", filepath)
         return mapping
 
     with open(filepath, 'r', encoding='utf-8') as f:
@@ -112,18 +116,18 @@ def seed_database() -> None:
         raise FileNotFoundError(f"Cannot find {cities_file}")
 
     try:
-        print("Loading mapping files...")
+        LOGGER.info("Loading mapping files...")
         admin1_mapping = load_admin1_codes(
             os.path.join(data_dir, 'admin1CodesASCII.txt'))
         country_mapping = load_country_info(
             os.path.join(data_dir, 'countryInfo.txt'))
 
-        print("Connecting to database...")
+        LOGGER.info("Connecting to database...")
         with backend.scripts.db_utils.db_session(config_path) as (conn,
                                                                   cursor):
             cursor.execute("TRUNCATE TABLE major_cities")
 
-            print("Processing cities...")
+            LOGGER.info("Processing cities...")
             batch_data: list[tuple[int, str, str, str, str, int]] = []
             total_processed = 0
 
@@ -139,7 +143,7 @@ def seed_database() -> None:
                         cursor.executemany(_INSERT_CITY_SQL, batch_data)
                         conn.commit()
                         total_processed += len(batch_data)
-                        print(f"Inserted {total_processed} cities...")
+                        LOGGER.info("Inserted %d cities...", total_processed)
                         batch_data = []
 
             if batch_data:
@@ -147,11 +151,25 @@ def seed_database() -> None:
                 conn.commit()
                 total_processed += len(batch_data)
 
-            print(f"Successfully seeded {total_processed} cities.")
+            LOGGER.info("Successfully seeded %d cities.", total_processed)
     except (OSError, RuntimeError, ValueError, mysql.connector.Error) as err:
-        print(f"Error seeding major cities: {err}", file=sys.stderr)
+        LOGGER.error("Error seeding major cities: %s", err)
         raise
 
 
+def main() -> None:
+    """CLI entrypoint for seeding the major_cities table."""
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    config_path = os.path.join(current_dir, '../config.ini')
+    with backend.scripts.logging_utils.script_logging("seed_major_cities",
+                                                      config_path):
+        try:
+            seed_database()
+        except (FileNotFoundError, OSError, RuntimeError, ValueError,
+                mysql.connector.Error) as err:
+            LOGGER.error("Major cities seeding failed: %s", err)
+            sys.exit(1)
+
+
 if __name__ == "__main__":
-    seed_database()
+    main()

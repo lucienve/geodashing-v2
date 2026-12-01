@@ -1,5 +1,6 @@
 """Unit tests for spatial road-proximity sampling and grid-cell placement primitives."""
 
+import logging
 import math
 import os
 import tempfile
@@ -344,9 +345,9 @@ def test_find_valid_road_cell_point() -> None:
 
 def test_place_shuffled_road_cells_progress_output(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Verifies periodic progress printing with custom interval and final flush."""
+    """Verifies periodic progress logging with custom interval."""
     mock_band = backend.scripts.road_proximity.LatitudeBand(band_idx=0,
                                                             lat_min=0.0,
                                                             lat_max=1.0,
@@ -379,29 +380,28 @@ def test_place_shuffled_road_cells_progress_output(
     )
 
     accepted: list[shapely.geometry.Point] = []
-    count = backend.scripts.road_proximity.place_shuffled_road_cells(
-        cells,
-        ctx,
-        accepted,
-        pass2_counts={},
-    )
+    with caplog.at_level(logging.INFO,
+                         logger='backend.scripts.road_proximity'):
+        count = backend.scripts.road_proximity.place_shuffled_road_cells(
+            cells,
+            ctx,
+            accepted,
+            pass2_counts={},
+        )
 
     assert count == 3
     assert len(accepted) == 3
 
-    captured = capsys.readouterr()
-    lines = [
-        line.strip() for line in captured.out.strip().splitlines() if line
-    ]
-    assert len(lines) == 3
-    assert 'Processed 2/5 cells' in lines[0]
-    assert 'Processed 4/5 cells' in lines[1]
-    assert 'Processed 5/5 cells (3 points placed)...' in lines[2]
+    messages = [record.getMessage().strip() for record in caplog.records]
+    assert len(messages) == 3
+    assert 'Processed 2/5 cells' in messages[0]
+    assert 'Processed 4/5 cells' in messages[1]
+    assert 'Processed 5/5 cells (3 points placed)...' in messages[2]
 
 
 def test_place_shuffled_road_cells_verbose_false(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Verifies that progress messages are completely suppressed when verbose is False."""
     mock_band = backend.scripts.road_proximity.LatitudeBand(band_idx=0,
@@ -426,16 +426,17 @@ def test_place_shuffled_road_cells_verbose_false(
     )
 
     accepted: list[shapely.geometry.Point] = []
-    count = backend.scripts.road_proximity.place_shuffled_road_cells(
-        cells,
-        ctx,
-        accepted,
-        pass2_counts={},
-    )
+    with caplog.at_level(logging.INFO,
+                         logger='backend.scripts.road_proximity'):
+        count = backend.scripts.road_proximity.place_shuffled_road_cells(
+            cells,
+            ctx,
+            accepted,
+            pass2_counts={},
+        )
 
     assert count == 2
-    captured = capsys.readouterr()
-    assert captured.out == ""
+    assert caplog.records == []
 
 
 def test_place_shuffled_road_cells_invalid_interval() -> None:
@@ -464,8 +465,8 @@ def test_place_shuffled_road_cells_invalid_interval() -> None:
 
 
 def test_place_shuffled_road_cells_empty_cells(
-    capsys: pytest.CaptureFixture[str], ) -> None:
-    """Verifies that empty cells list returns 0 and produces no stdout output."""
+    caplog: pytest.LogCaptureFixture, ) -> None:
+    """Verifies that empty cells list returns 0 and emits no log records."""
     ctx = backend.scripts.road_proximity.RoadPlacementContext(
         roads_input='mock.gpkg',
         spatial_filter=unittest.mock.MagicMock(),
@@ -476,14 +477,15 @@ def test_place_shuffled_road_cells_empty_cells(
         progress_interval=100,
     )
     accepted: list[shapely.geometry.Point] = []
-    count = backend.scripts.road_proximity.place_shuffled_road_cells(
-        [],
-        ctx,
-        accepted,
-        pass2_counts={},
-    )
+    with caplog.at_level(logging.INFO,
+                         logger='backend.scripts.road_proximity'):
+        count = backend.scripts.road_proximity.place_shuffled_road_cells(
+            [],
+            ctx,
+            accepted,
+            pass2_counts={},
+        )
 
     assert count == 0
     assert len(accepted) == 0
-    captured = capsys.readouterr()
-    assert captured.out == ""
+    assert caplog.records == []

@@ -3094,3 +3094,38 @@ geographic games where they are tasked with reaching randomly generated
     [`playwright.config.js`](../playwright.config.js) in ESLint/Prettier
     scripts, and moved `pytest-xdist` into `[dependency-groups].dev` with
     refreshed `uv.lock`.
+
+### 111. Centralized Cloud Logging & Structured Python Script Logging
+
+- **Dedicated 90-Day Log Bucket & Cross-Project Routing**:
+  - Added `google_logging_project_bucket_config.geodashing`
+    (`retention_days = 90`, `prevent_destroy = true`),
+    `google_logging_project_sink.geodashing_bucket`, and
+    `google_logging_project_exclusion.geodashing_default` in
+    [`terraform/main.tf`](../terraform/main.tf) with bucket outputs in
+    [`terraform/outputs.tf`](../terraform/outputs.tf).
+  - Paired with a cross-project Log Router-to-Router sink in `lucien-vm-1`
+    forwarding `vm2019-vpc` `geodashing_access`, `geodashing_error`, and
+    `geodashing_turnover` logs into `geodashing-v2`.
+- **Structured Python & Cloud Logging Utility**:
+  - Added `google-cloud-logging` to [`pyproject.toml`](../pyproject.toml) and
+    created
+    [`backend/scripts/logging_utils.py`](../backend/scripts/logging_utils.py)
+    with ISO-8601 `stderr` formatting, `CloudLoggingHandler`
+    (`logName: geodashing-scripts`, `script`, `component`, `host`,
+    `environment`, and `batch_job_id` labels), bounded 2.0s exit flush,
+    testing-mode guards, and unit tests in
+    [`backend/tests/test_logging_utils.py`](../backend/tests/test_logging_utils.py).
+  - Migrated all Python backend scripts (`game_utils.py`, `generate_game.py`,
+    `generate_summary.py`, `reroll_dashpoint.py`, `seed_major_cities.py`,
+    `road_proximity.py`, `prepare_roads.py`, and `prepare_water.py`) while
+    preserving `game_utils.py --list` stdout table output and
+    `reroll_dashpoint.py` pure JSON output.
+  - Updated Cloud Batch packaging
+    ([`Dockerfile.prepare_roads`](../backend/scripts/Dockerfile.prepare_roads),
+    [`Dockerfile.prepare_roads.dockerignore`](../backend/scripts/Dockerfile.prepare_roads.dockerignore),
+    [`submit_roads_batch_job.sh`](../backend/scripts/submit_roads_batch_job.sh),
+    [`submit_water_batch_job.sh`](../backend/scripts/submit_water_batch_job.sh)),
+    [`backend/config.ini.example`](../backend/config.ini.example),
+    [`docs/admin_guide.md`](admin_guide.md), and
+    [`docs/game_rollover.md`](game_rollover.md).

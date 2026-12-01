@@ -9,6 +9,7 @@ import email.mime.multipart
 import email.mime.text
 import html.parser
 import json
+import logging
 import os
 import re
 import sys
@@ -26,7 +27,10 @@ import mysql.connector.cursor
 
 import backend.scripts.db_utils
 import backend.scripts.generate_game
+import backend.scripts.logging_utils
 import backend.scripts.prepare_water
+
+LOGGER = logging.getLogger(__name__)
 
 
 class HTMLFragmentValidator(html.parser.HTMLParser):
@@ -191,18 +195,18 @@ def activate_game(cursor: mysql.connector.cursor.MySQLCursor,
     cursor.execute("SELECT id, title FROM games WHERE id = %s", (game_id, ))
     game = typing.cast(tuple[int, str] | None, cursor.fetchone())
     if not game:
-        print(f"Error: Game ID {game_id} does not exist.")
+        LOGGER.error("Game ID %s does not exist.", game_id)
         return
 
-    print("Retiring all currently active games...")
+    LOGGER.info("Retiring all currently active games...")
     cursor.execute("UPDATE games SET is_active = FALSE")
 
-    print(f"Activating Game {game_id} ('{game[1]}')...")
+    LOGGER.info("Activating Game %s ('%s')...", game_id, game[1])
     cursor.execute("UPDATE games SET is_active = TRUE WHERE id = %s",
                    (game_id, ))
 
     conn.commit()
-    print("Game rollover completed successfully!")
+    LOGGER.info("Game rollover completed successfully!")
 
 
 def upload_summary(cursor: mysql.connector.cursor.MySQLCursor,
@@ -217,19 +221,19 @@ def upload_summary(cursor: mysql.connector.cursor.MySQLCursor,
     cursor.execute("SELECT id, title FROM games WHERE id = %s", (game_id, ))
     game = typing.cast(tuple[int, str] | None, cursor.fetchone())
     if not game:
-        print(f"Error: Game ID {game_id} does not exist.")
+        LOGGER.error("Game ID %s does not exist.", game_id)
         sys.exit(1)
 
     # Check if file exists
     if not os.path.exists(file_path):
-        print(f"Error: Summary file not found at '{file_path}'.")
+        LOGGER.error("Summary file not found at '%s'.", file_path)
         sys.exit(1)
 
     try:
         with open(file_path, 'r', encoding='utf-8') as f:
             html_content = f.read()
     except OSError as e:
-        print(f"Error reading file: {e}")
+        LOGGER.error("Error reading file: %s", e)
         sys.exit(1)
 
     # Validate HTML fragment formatting
@@ -237,31 +241,31 @@ def upload_summary(cursor: mysql.connector.cursor.MySQLCursor,
     errors = validator.validate(html_content)
 
     if errors:
-        print(
+        LOGGER.error(
             "Validation failed. The following format violations were detected:"
         )
         for err in errors:
-            print(f"- {err}")
+            LOGGER.error("- %s", err)
         sys.exit(1)
 
-    print(f"Uploading summary for Game {game_id} ('{game[1]}')...")
+    LOGGER.info("Uploading summary for Game %s ('%s')...", game_id, game[1])
     cursor.execute("UPDATE games SET summary = %s WHERE id = %s",
                    (html_content, game_id))
     conn.commit()
-    print("Summary uploaded and saved to the database successfully!")
+    LOGGER.info("Summary uploaded and saved to the database successfully!")
 
 
 def load_mail_config(config_path: str) -> tuple[str, str]:
     """Reads and validates mail configurations from config.ini."""
     if not os.path.exists(config_path):
-        print(f"Error: Config not found at {config_path}")
+        LOGGER.error("Config not found at %s", config_path)
         sys.exit(1)
 
     config = configparser.ConfigParser()
     config.read(config_path)
 
     if 'mail' not in config:
-        print("Error: [mail] section is missing in config.ini.")
+        LOGGER.error("[mail] section is missing in config.ini.")
         sys.exit(1)
 
     to_email = config['mail'].get('MAILING_LIST_ADDRESS', '').strip('"\'')
@@ -269,17 +273,16 @@ def load_mail_config(config_path: str) -> tuple[str, str]:
                                           '').strip('"\'')
 
     if not to_email:
-        print("Error: MAILING_LIST_ADDRESS is not configured in config.ini.")
+        LOGGER.error("MAILING_LIST_ADDRESS is not configured in config.ini.")
         sys.exit(1)
 
     if not credentials_path:
-        print(
-            "Error: GOOGLE_APPLICATION_CREDENTIALS is not configured in config.ini."
-        )
+        LOGGER.error(
+            "GOOGLE_APPLICATION_CREDENTIALS is not configured in config.ini.")
         sys.exit(1)
 
     if not os.path.exists(credentials_path):
-        print(f"Error: Credentials file not found at '{credentials_path}'.")
+        LOGGER.error("Credentials file not found at '%s'.", credentials_path)
         sys.exit(1)
 
     return to_email, credentials_path
@@ -330,9 +333,9 @@ def send_via_gmail_api(credentials_path: str, to_email: str, subject: str,
         method='POST')
     with urllib.request.urlopen(api_req, timeout=10) as response:
         if 'id' in json.loads(response.read().decode('utf-8')):
-            print("Email dispatched successfully!")
+            LOGGER.info("Email dispatched successfully!")
         else:
-            print("Error: Response did not contain email ID.")
+            LOGGER.error("Response did not contain email ID.")
             sys.exit(1)
 
 
@@ -350,14 +353,17 @@ def email_summary(cursor: mysql.connector.cursor.MySQLCursor, game_id: int,
     row = typing.cast(tuple[str, str | None, datetime.datetime | None] | None,
                       cursor.fetchone())
     if not row:
-        print(f"Error: Game ID {game_id} does not exist.")
+        LOGGER.error("Game ID %s does not exist.", game_id)
         sys.exit(1)
 
     title, summary, start_time = row
     if not summary:
-        print(f"Error: Game ID {game_id} ('{title}') "
-              "does not have a summary uploaded yet. "
-              "Run summary generation and upload first.")
+        LOGGER.error(
+            "Game ID %s ('%s') does not have a summary uploaded yet. "
+            "Run summary generation and upload first.",
+            game_id,
+            title,
+        )
         sys.exit(1)
 
     to_email, credentials_path = load_mail_config(config_path)
@@ -365,11 +371,15 @@ def email_summary(cursor: mysql.connector.cursor.MySQLCursor, game_id: int,
     # Bypass outbound API interaction during E2E/unit testing
     app_env = os.getenv('APP_ENV') or ''
     if app_env == 'testing':
-        print(f"APP_ENV=testing: Suppressed email transmission to {to_email}")
+        LOGGER.info("APP_ENV=testing: Suppressed email transmission to %s",
+                    to_email)
         return
 
-    print(
-        f"Preparing to email summary for Game {game_id} ('{title}') to {to_email}..."
+    LOGGER.info(
+        "Preparing to email summary for Game %s ('%s') to %s...",
+        game_id,
+        title,
+        to_email,
     )
 
     # Authenticate and send email cleanly
@@ -380,7 +390,7 @@ def email_summary(cursor: mysql.connector.cursor.MySQLCursor, game_id: int,
         send_via_gmail_api(credentials_path, to_email, subject, summary)
     except (google.auth.exceptions.GoogleAuthError, urllib.error.URLError,
             TimeoutError, OSError, ValueError) as e:
-        print(f"Failed to email summary: {e}", file=sys.stderr)
+        LOGGER.error("Failed to email summary: %s", e)
         sys.exit(1)
 
 
@@ -416,7 +426,7 @@ def get_game_title(year: int, month: int, titles_path: str) -> str:
     except FileNotFoundError:
         pass
     except RuntimeError as e:
-        print(f"Warning: {e}. Using fallback.")
+        LOGGER.warning("%s. Using fallback.", e)
 
     month_name = calendar.month_name[month]
     return f"{month_name} {year} Dashing Classic"
@@ -484,17 +494,20 @@ def send_turnover_announcement(config_path: str,
     to_email, credentials_path = load_mail_config(config_path)
 
     if dry_run:
-        print(
-            f"[DRY RUN] Would send turnover announcement to {to_email} with subject: '{subject}'"
+        LOGGER.info(
+            "[DRY RUN] Would send turnover announcement to %s with subject: '%s'",
+            to_email,
+            subject,
         )
         return
 
     app_env = os.getenv('APP_ENV') or ''
     if app_env == 'testing':
-        print(f"APP_ENV=testing: Suppressed email transmission to {to_email}")
+        LOGGER.info("APP_ENV=testing: Suppressed email transmission to %s",
+                    to_email)
         return
 
-    print(f"Dispatching turnover announcement email to {to_email}...")
+    LOGGER.info("Dispatching turnover announcement email to %s...", to_email)
     send_via_gmail_api(credentials_path, to_email, subject, html_body)
 
 
@@ -520,22 +533,27 @@ def activate_current_month_game(
     active_id, active_title, is_already_active, _, _ = current_games[0]
 
     if is_already_active:
-        print(
-            f"Current month game (Game {active_id}: '{active_title}') is already ACTIVE."
+        LOGGER.info(
+            "Current month game (Game %s: '%s') is already ACTIVE.",
+            active_id,
+            active_title,
         )
     else:
-        print(
-            f"Activating current month game (Game {active_id}: '{active_title}')..."
+        LOGGER.info(
+            "Activating current month game (Game %s: '%s')...",
+            active_id,
+            active_title,
         )
         if not dry_run:
             cursor.execute("UPDATE games SET is_active = FALSE")
             cursor.execute("UPDATE games SET is_active = TRUE WHERE id = %s",
                            (active_id, ))
             conn.commit()
-            print(f"Game {active_id} is now ACTIVE.")
+            LOGGER.info("Game %s is now ACTIVE.", active_id)
         else:
-            print(
-                f"[DRY RUN] Would update games SET is_active = TRUE for ID {active_id}"
+            LOGGER.info(
+                "[DRY RUN] Would update games SET is_active = TRUE for ID %s",
+                active_id,
             )
 
     return active_id, active_title
@@ -560,17 +578,23 @@ def generate_next_preview_game(
     next_games = get_games_for_month(cursor, next_year, next_month)
     if next_games:
         preview_id, preview_title, _, _, _ = next_games[0]
-        print(
-            f"Next month preview game exists (Game {preview_id}: '{preview_title}'). "
-            "Skipping generation.")
+        LOGGER.info(
+            "Next month preview game exists (Game %s: '%s'). Skipping generation.",
+            preview_id,
+            preview_title,
+        )
         return preview_id, preview_title
 
     current_dir = os.path.dirname(os.path.abspath(__file__))
     preview_title = get_game_title(
         next_year, next_month,
         os.path.join(current_dir, '../../data/game_titles.json'))
-    print(f"Generating next month preview game: '{preview_title}' "
-          f"({next_year}-{next_month:02d})...")
+    LOGGER.info(
+        "Generating next month preview game: '%s' (%04d-%02d)...",
+        preview_title,
+        next_year,
+        next_month,
+    )
 
     if not dry_run:
         water_path = backend.scripts.prepare_water.resolve_water_gpkg(
@@ -584,14 +608,18 @@ def generate_next_preview_game(
             cursor, points, preview_id,
             os.path.join(current_dir, '../../data/bad_words.txt'))
         conn.commit()
-        print(
-            f"Preview Game {preview_id} ('{preview_title}') seeded successfully "
-            f"with {len(points)} points.")
+        LOGGER.info(
+            "Preview Game %s ('%s') seeded successfully with %d points.",
+            preview_id,
+            preview_title,
+            len(points),
+        )
     else:
         preview_id = 9999
-        print(
-            f"[DRY RUN] Would generate grid dashpoints and insert preview game "
-            f"'{preview_title}'.")
+        LOGGER.info(
+            "[DRY RUN] Would generate grid dashpoints and insert preview game '%s'.",
+            preview_title,
+        )
 
     return preview_id, preview_title
 
@@ -614,8 +642,7 @@ def dispatch_announcement_email(config_path: str,
                                    html_body,
                                    dry_run=dry_run)
     except Exception as e:
-        print(f"ERROR: Failed to dispatch turnover announcement email: {e}",
-              file=sys.stderr)
+        LOGGER.error("Failed to dispatch turnover announcement email: %s", e)
         raise
 
 
@@ -661,15 +688,20 @@ def execute_rollover(cursor: mysql.connector.cursor.MySQLCursor,
     tz_str = game_config.get('timezone', 'America/New_York')
     cur_date, next_date = _compute_rollover_dates(tz_str, overrides)
 
-    print("=" * 80)
-    print("GEODASHING MONTHLY TURNOVER ORCHESTRATOR")
-    print(f"Timezone: {tz_str} | "
-          f"Target: {cur_date.year}-{cur_date.month:02d} | "
-          f"Next Preview: {next_date.year}-{next_date.month:02d}")
+    LOGGER.info("=" * 80)
+    LOGGER.info("GEODASHING MONTHLY TURNOVER ORCHESTRATOR")
+    LOGGER.info(
+        "Timezone: %s | Target: %04d-%02d | Next Preview: %04d-%02d",
+        tz_str,
+        cur_date.year,
+        cur_date.month,
+        next_date.year,
+        next_date.month,
+    )
     if dry_run:
-        print(
+        LOGGER.info(
             "MODE: DRY RUN (No database changes or emails will be dispatched)")
-    print("=" * 80)
+    LOGGER.info("=" * 80)
 
     # 1. Activate Current Month Game
     active_game = activate_current_month_game(cursor, conn,
@@ -686,9 +718,9 @@ def execute_rollover(cursor: mysql.connector.cursor.MySQLCursor,
             config_path, (active_game[0], active_game[1], cur_date),
             (preview_game[0], preview_game[1], next_date), dry_run)
 
-    print("=" * 80)
-    print("MONTHLY TURNOVER COMPLETED SUCCESSFULLY.")
-    print("=" * 80)
+    LOGGER.info("=" * 80)
+    LOGGER.info("MONTHLY TURNOVER COMPLETED SUCCESSFULLY.")
+    LOGGER.info("=" * 80)
 
 
 def execute_cli_actions(cursor: mysql.connector.cursor.MySQLCursor,
@@ -703,25 +735,25 @@ def execute_cli_actions(cursor: mysql.connector.cursor.MySQLCursor,
 
     if args.activate is not None:
         if need_separator:
-            print("\n" + "=" * 80 + "\n")
+            LOGGER.info("=" * 80)
         activate_game(cursor, conn, args.activate)
         need_separator = True
 
     if args.upload_summary is not None:
         if need_separator:
-            print("\n" + "=" * 80 + "\n")
+            LOGGER.info("=" * 80)
         upload_summary(cursor, conn, args.game_id, args.upload_summary)
         need_separator = True
 
     if args.email_summary:
         if need_separator:
-            print("\n" + "=" * 80 + "\n")
+            LOGGER.info("=" * 80)
         email_summary(cursor, args.game_id, config_path)
         need_separator = True
 
     if args.rollover:
         if need_separator:
-            print("\n" + "=" * 80 + "\n")
+            LOGGER.info("=" * 80)
         execute_rollover(cursor,
                          conn,
                          config_path,
@@ -781,26 +813,30 @@ def main() -> None:
         parser.print_help()
         sys.exit(1)
 
-    if args.upload_summary is not None and args.game_id is None:
-        print("Error: --game_id is required when using --upload-summary.")
-        sys.exit(1)
-
-    if args.email_summary and args.game_id is None:
-        print("Error: --game_id is required when using --email-summary.")
-        sys.exit(1)
-
     current_dir = os.path.dirname(os.path.abspath(__file__))
     config_path = os.path.join(current_dir, '../config.ini')
 
-    try:
-        with backend.scripts.db_utils.db_session(config_path) as (conn,
-                                                                  cursor):
-            execute_cli_actions(cursor, conn, args, config_path)
-    except (FileNotFoundError, RuntimeError, ValueError, OSError,
-            urllib.error.URLError, google.auth.exceptions.GoogleAuthError,
-            mysql.connector.Error) as e:
-        print(f"\nExecution Error: {e}", file=sys.stderr)
-        sys.exit(1)
+    with backend.scripts.logging_utils.script_logging("game_utils",
+                                                      config_path):
+        try:
+            if args.upload_summary is not None and args.game_id is None:
+                LOGGER.error(
+                    "--game_id is required when using --upload-summary.")
+                sys.exit(1)
+
+            if args.email_summary and args.game_id is None:
+                LOGGER.error(
+                    "--game_id is required when using --email-summary.")
+                sys.exit(1)
+
+            with backend.scripts.db_utils.db_session(config_path) as (conn,
+                                                                      cursor):
+                execute_cli_actions(cursor, conn, args, config_path)
+        except (FileNotFoundError, RuntimeError, ValueError, OSError,
+                urllib.error.URLError, google.auth.exceptions.GoogleAuthError,
+                mysql.connector.Error) as e:
+            LOGGER.error("Game utility failed: %s", e)
+            sys.exit(1)
 
 
 if __name__ == "__main__":

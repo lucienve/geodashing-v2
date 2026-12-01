@@ -80,6 +80,10 @@ SEND_TURNOVER_ANNOUNCEMENT = true
 GCS_MAP_DATA_BUCKET_NAME = "geodashing-v2-map-data"
 ROADS_GPKG_PATH = "data/world_drivable_roads.gpkg"
 WATER_GPKG_PATH = "data/world_osm_water.gpkg"
+
+[logging]
+CLOUD_LOGGING_PROJECT_ID = "geodashing-v2"
+LOGGING_ENVIRONMENT = "production"
 ```
 
 ---
@@ -458,39 +462,47 @@ server, please refer to the standalone
 
 ## 4. Production Monitoring & Error Reporting (Google Cloud)
 
-To automatically track application exceptions, database failures, and runtime
-errors, the production instance uses **Google Cloud Error Reporting** integrated
-with the **Google Cloud Ops Agent**. This setup provides centralized logging and
-real-time error grouping without modifying application source code.
+Geodashing V2 centralizes its logs in a dedicated **90-day retention** Cloud
+Logging bucket (`geodashing`) inside the `geodashing-v2` GCP project:
 
-### Step 1: Assign IAM Roles to GCE Service Account
+- **Apache & Turnover Logs (via Ops Agent + Cross-Project Sink)**: The
+  production VM (`vm2019-vpc`) resides in `lucien-vm-1`. The **Google Cloud Ops
+  Agent** ships `geodashing_access`, `geodashing_error`, and
+  `geodashing_turnover` to `lucien-vm-1`, where the Terraform-managed
+  `geodashing-to-geodashing-v2` Log Router sink forwards them to `geodashing-v2`
+  into the `geodashing` bucket (while keeping VM logs visible in `lucien-vm-1`).
+- **Python Backend Scripts (Direct Cloud Logging)**: All Python scripts under
+  `backend/scripts/` use
+  [`backend/scripts/logging_utils.py`](../backend/scripts/logging_utils.py) to
+  emit ISO-8601 timestamped logs to `stderr` and structured entries directly to
+  `geodashing-v2` (`logName: geodashing-scripts`) tagged with `script`,
+  `component`, `host`, `environment`, and optional `batch_job_id` labels.
+- **Cloud Batch Datasets (`prepare_roads.py` & `prepare_water.py`)**: Cloud
+  Batch jobs emit both structured `geodashing-scripts` entries and raw
+  container/subprocess output (`batch_task_logs`, capturing `aria2c`, `osmium`,
+  and `ogr2ogr` progress). Both streams are routed into the 90-day `geodashing`
+  bucket, and `_Default` excludes Geodashing logs in `geodashing-v2` to prevent
+  duplicate storage.
 
-The production GCE instance (`vm2019-vpc`) runs under the following Google
-Compute Engine service account:
+### Step 1: Assign IAM Roles to Service Accounts
 
-- **Service Account Email**:
-  `174669942892-compute@developer.gserviceaccount.com`
+- **GCE VM Service Account (`lucien-vm-1`)**: `vm2019-vpc` runs under
+  `174669942892-compute@developer.gserviceaccount.com`, which requires:
+  1. **Logs Writer** (`roles/logging.logWriter`)
+  2. **Error Reporting Writer** (`roles/clouderrorreporting.writer`)
+  3. **Monitoring Metric Writer** (`roles/monitoring.metricWriter`)
+- **Geodashing Uploader Service Account (`geodashing-v2`)**:
+  `geodashing-uploader@geodashing-v2.iam.gserviceaccount.com` (referenced by
+  `backend/gcp-credentials.json` on `vm2019-vpc` and attached to Cloud Batch
+  VMs) has `roles/logging.logWriter` managed in
+  [`terraform/main.tf`](../terraform/main.tf).
+- **Web Server Read Access for `reroll_dashpoint.py`**: Because Apache/PHP
+  (`www-data`) invokes `reroll_dashpoint.py`, ensure `www-data` has read access
+  to `backend/gcp-credentials.json`:
 
-For the Ops Agent to successfully upload metrics, write logs, and report error
-stack traces, this service account must be granted the following IAM roles in
-the Google Cloud Console:
-
-1. **Logs Writer** (`roles/logging.logWriter`): Permits the agent to stream
-   files to Google Cloud Logging.
-2. **Error Reporting Writer** (`roles/clouderrorreporting.writer`): Permits the
-   agent to write exception events to Error Reporting.
-3. **Monitoring Metric Writer** (`roles/monitoring.metricWriter`): (Recommended)
-   Permits writing VM-level performance metrics (CPU, Memory, Disk) to Cloud
-   Monitoring.
-
-#### How to Assign Roles
-
-1. Navigate to **IAM & Admin > IAM** in the Google Cloud Console.
-2. Locate `174669942892-compute@developer.gserviceaccount.com` in the list of
-   principals.
-3. Click the edit pencil icon on its row.
-4. Click **Add Another Role** and assign the three roles listed above.
-5. Click **Save**.
+  ```bash
+  ls -la /home/lucienve/src/geodashing-v2/backend/gcp-credentials.json
+  ```
 
 ### Step 2: Install the Ops Agent on the VM
 
@@ -508,12 +520,16 @@ sudo systemctl status google-cloud-ops-agent
 
 ### Step 3: Configure the Ops Agent Logging Pipeline
 
-The Ops Agent monitors the Geodashing Apache logs as well as the monthly
-turnover cron logs.
+The Ops Agent uses dedicated `geodashing_error` and `geodashing_access`
+receivers (excluding those paths from the wildcard Apache receivers so logs are
+not double-ingested in `lucien-vm-1`) as well as `geodashing_turnover` for
+monthly turnover cron logs.
 
-1. Open the configuration file using a text editor (e.g. `nano`):
+1. Confirm the Geodashing Apache `ErrorLog` and `CustomLog` filenames and open
+   `/etc/google-cloud-ops-agent/config.yaml`:
 
    ```bash
+   grep -rnE "(ErrorLog|CustomLog)" /etc/apache2/sites-enabled/geodashing*.conf
    sudo nano /etc/google-cloud-ops-agent/config.yaml
    ```
 
@@ -530,28 +546,41 @@ turnover cron logs.
          type: apache_access
          include_paths:
            - /var/log/apache2/geodashing_access.log
+       apache_error:
+         type: apache_error
+         include_paths:
+           - /var/log/apache2/*error.log
+           - /var/log/apache2/error.log
+         exclude_paths:
+           - /var/log/apache2/geodashing_error.log
+       apache_access:
+         type: apache_access
+         include_paths:
+           - /var/log/apache2/*access.log
+           - /var/log/apache2/access.log
+         exclude_paths:
+           - /var/log/apache2/geodashing_access.log
        geodashing_turnover:
          type: files
          include_paths:
            - /var/log/geodashing/turnover.log
      service:
        pipelines:
-         geodashing_pipeline:
+         apache_pipeline:
            receivers:
              - geodashing_error
              - geodashing_access
+             - apache_error
+             - apache_access
              - geodashing_turnover
    ```
 
-   _(Note: The built-in `apache_error` and `apache_access` receiver types
-   automatically parse timestamps, severities, and messages. The
-   `geodashing_turnover` file receiver monitors cron job execution logs)._
-
-3. Ensure the log directory exists with appropriate permissions:
+3. Ensure `/var/log/geodashing` exists and is writable by the cron user
+   (`lucienve`):
 
    ```bash
    sudo mkdir -p /var/log/geodashing
-   sudo chown -R <deploy-user>:www-data /var/log/geodashing
+   sudo chown -R lucienve:www-data /var/log/geodashing
    sudo chmod 775 /var/log/geodashing
    ```
 
@@ -564,10 +593,11 @@ turnover cron logs.
 ### Step 4: Setting Up the Monthly Turnover Cron Job
 
 On the production VM (`vm2019-vpc`), the turnover cron job is configured via
-`/etc/cron.d/geodashing-turnover` to trigger the automated rollover at midnight
-America/New_York on the 1st of every month using `uv run --no-sync --no-dev`.
+`/etc/cron.d/geodashing-turnover` to trigger the automated rollover at `05:00`
+`America/New_York` on the 1st of every month using `uv run --no-sync --no-dev`
+and write output to `/var/log/geodashing/turnover.log`:
 
-1. Edit or create the system cron file `/etc/cron.d/geodashing-turnover`:
+1. Edit or create `/etc/cron.d/geodashing-turnover`:
 
    ```bash
    sudo nano /etc/cron.d/geodashing-turnover
@@ -576,10 +606,10 @@ America/New_York on the 1st of every month using `uv run --no-sync --no-dev`.
 2. Add or update the scheduled turnover entry:
 
    ```cron
-   # Geodashing Monthly Turnover: Runs at 00:00:00 America/New_York on the 1st of every month
+   # Geodashing Monthly Turnover: Runs at 05:00 America/New_York on the 1st of every month
    CRON_TZ=America/New_York
-   PATH=/path/to/user/.local/bin:/usr/local/bin:/usr/bin:/bin
-   0 0 1 * * <deploy-user> cd /path/to/geodashing-v2 && uv run --no-sync --no-dev python -m backend.scripts.game_utils --rollover >> /var/log/geodashing/turnover.log 2>&1
+   PATH=/home/lucienve/.local/bin:/home/lucienve/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+   0 5 1 * * lucienve cd /home/lucienve/src/geodashing-v2 && uv run --no-sync --no-dev python -m backend.scripts.game_utils --rollover >> /var/log/geodashing/turnover.log 2>&1
    ```
 
 3. Ensure the file has standard permissions:
@@ -590,27 +620,37 @@ America/New_York on the 1st of every month using `uv run --no-sync --no-dev`.
 
 ### Step 5: Setting Up Google Cloud Alerting for Turnover Failures
 
-Whenever the monthly turnover fails (e.g. missing preview game, database
-disconnection, or email dispatch failure), the script outputs an error trace to
-`stderr` and exits with a non-zero exit code (`1`).
+Whenever the monthly turnover fails, `game_utils.py` emits a structured `ERROR`
+record to `geodashing-scripts` and writes the formatted error line to `stderr`
+(captured in `/var/log/geodashing/turnover.log`) before exiting with code `1`.
 
-To configure an automated Google Cloud email alert:
+To configure an automated Google Cloud email alert in `geodashing-v2`:
 
-1. Navigate to **Google Cloud Console > Monitoring > Alerting**.
+1. Navigate to **Google Cloud Console > Monitoring > Alerting** in project
+   `geodashing-v2`.
 2. Click **Create Policy**.
-3. Click **Select a metric** and switch to query mode, or choose **Logs-based
-   Metric** with the filter:
+3. Choose a log-based alert (or log-based metric) using the filter below (note
+   that Ops Agent `type: files` emits lines under `jsonPayload.message`):
 
    ```text
-   resource.type="gce_instance"
-   log_name=~"projects/.*/logs/geodashing_turnover"
-   textPayload=~"(ERROR|Traceback|Turnover Aborted|RuntimeError)"
+   (
+     log_name=~"projects/.*/logs/geodashing-scripts$"
+     AND labels.script="game_utils"
+     AND severity>=ERROR
+   )
+   OR
+   (
+     log_name=~"projects/.*/logs/geodashing_turnover$"
+     AND (
+       textPayload=~"(ERROR|Traceback|Turnover Aborted|RuntimeError|Execution Error)"
+       OR jsonPayload.message=~"(ERROR|Traceback|Turnover Aborted|RuntimeError|Execution Error)"
+     )
+   )
    ```
 
 4. Set the trigger condition to
-   `Condition is met if any time series violates threshold (Count > 0 in 5 minutes)`.
-5. Under **Notification Channels**, select or create an email channel (e.g.
+   `Condition is met if any time series violates threshold (Count > 0 in 5 minutes)`
+   with a notification rate limit (e.g., `3600s`).
+5. Under **Notification Channels**, select or create an email channel (e.g.,
    administrator email `lucienve@gmail.com`).
 6. Set the policy name to `Geodashing Monthly Turnover Failure Alert` and save.
-7. _(Optional)_ In **Error Reporting**, ensure notification emails are enabled
-   for new exception groups detected from the Ops Agent log streams.

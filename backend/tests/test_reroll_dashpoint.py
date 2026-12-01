@@ -208,7 +208,8 @@ def test_main_cli_with_water_gpkg(tmp_path: pathlib.Path,
 
 
 def test_main_cli_water_gpkg_missing_or_stale(
-        tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str]) -> None:
     """Verifies CLI error output and exit code 1 when water GeoPackage is missing or stale."""
     output_file = tmp_path / "error_out.json"
 
@@ -242,3 +243,46 @@ def test_main_cli_water_gpkg_missing_or_stale(
     data = json.loads(output_file.read_text(encoding="utf-8"))
     assert data["status"] == "error"
     assert "older than 6 months" in data["message"]
+    err_data = json.loads(capsys.readouterr().err.strip())
+    assert err_data == data
+
+
+def test_main_cli_verbose_keeps_stdout_pure_json(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verifies --verbose writes logs to stderr without polluting stdout JSON."""
+    fake_gpkg = tmp_path / "water.gpkg"
+    fake_gpkg.write_bytes(b"data")
+
+    monkeypatch.setattr(
+        "backend.scripts.prepare_water.resolve_water_gpkg",
+        lambda *_args, **_kwargs: str(fake_gpkg),
+    )
+    monkeypatch.setattr(
+        "backend.scripts.generate_game.build_spatial_filter",
+        lambda *_args, **_kwargs: object(),
+    )
+    monkeypatch.setattr(
+        "backend.scripts.reroll_dashpoint.find_valid_reroll_point",
+        lambda *_args, **_kwargs: (40.1234, -74.5678),
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "reroll_dashpoint.py",
+            "--lat",
+            "40.0",
+            "--lon",
+            "-74.0",
+            "--verbose",
+        ],
+    )
+
+    backend.scripts.reroll_dashpoint.main()
+
+    captured = capsys.readouterr()
+    parsed = json.loads(captured.out.strip())
+    assert parsed == {"status": "success", "lat": 40.1234, "lon": -74.5678}
+    assert "Rerolling dashpoint" in captured.err

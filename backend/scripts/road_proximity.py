@@ -2,6 +2,7 @@
 
 import collections
 import dataclasses
+import logging
 import math
 import os
 import sqlite3
@@ -17,6 +18,8 @@ import shapely.errors
 import shapely.geometry
 import shapely.geometry.base
 import shapely.strtree
+
+LOGGER = logging.getLogger(__name__)
 
 EARTH_RADIUS_KM: float = 6371.0088
 
@@ -504,14 +507,17 @@ class GpkgSpatialFilter:
             | None] = collections.OrderedDict()
 
         if verbose:
-            print(f"Loading R-tree spatial indexes from {gpkg_path}...")
+            LOGGER.info("Loading R-tree spatial indexes from %s...", gpkg_path)
         self._land_index = _RtreeIndex(
             *_load_rtree_index(self._conn, 'rtree_land_geom'))
         self._water_index = _RtreeIndex(
             *_load_rtree_index(self._conn, 'rtree_water_geom'))
         if verbose:
-            print(f"Loaded {len(self.land_fids)} land and "
-                  f"{len(self.water_fids)} water envelopes.")
+            LOGGER.info(
+                "Loaded %d land and %d water envelopes.",
+                len(self.land_fids),
+                len(self.water_fids),
+            )
 
     @property
     def land_fids(self) -> np.ndarray:
@@ -896,7 +902,10 @@ def place_shuffled_road_cells(
             placed_count += 1
         if ctx.verbose and (i % ctx.progress_interval == 0
                             or i == total_cells):
-            print(
-                f"  Processed {i}/{total_cells} cells ({placed_count} points placed)...",
-                flush=True)
+            LOGGER.info(
+                "  Processed %d/%d cells (%d points placed)...",
+                i,
+                total_cells,
+                placed_count,
+            )
     return placed_count

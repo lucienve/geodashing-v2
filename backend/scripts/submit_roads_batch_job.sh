@@ -57,6 +57,7 @@ cp "${REPO_ROOT}/uv.lock" "${BUILD_CTX}/"
 mkdir -p "${BUILD_CTX}/backend/scripts"
 cp "${REPO_ROOT}/backend/__init__.py" "${BUILD_CTX}/backend/"
 cp "${REPO_ROOT}/backend/scripts/__init__.py" "${BUILD_CTX}/backend/scripts/"
+cp "${REPO_ROOT}/backend/scripts/logging_utils.py" "${BUILD_CTX}/backend/scripts/"
 cp "${REPO_ROOT}/backend/scripts/prepare_roads.py" "${BUILD_CTX}/backend/scripts/"
 cp "${REPO_ROOT}/backend/scripts/prepare_water.py" "${BUILD_CTX}/backend/scripts/"
 

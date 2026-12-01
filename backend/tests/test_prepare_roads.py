@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import logging
 import os
 import pathlib
 import shutil
@@ -218,7 +219,7 @@ def test_process_osm_pbf_to_gpkg_missing_file() -> None:
 
 def test_main_cli_rejects_download_gcs_and_validates_input(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Verifies prepare_roads CLI rejects removed --download-gcs and enforces --input."""
     # --download-gcs flag must be rejected by argparse
@@ -229,11 +230,11 @@ def test_main_cli_rejects_download_gcs_and_validates_input(
 
     # Missing --input flag must exit with code 1
     monkeypatch.setattr('sys.argv', ['prepare_roads.py'])
-    with pytest.raises(SystemExit) as exit_exc1:
-        backend.scripts.prepare_roads.main()
+    with caplog.at_level(logging.ERROR, logger='backend.scripts'):
+        with pytest.raises(SystemExit) as exit_exc1:
+            backend.scripts.prepare_roads.main()
     assert exit_exc1.value.code == 1
-    captured = capsys.readouterr()
-    assert 'Error: --input is required' in captured.out
+    assert '--input is required when preparing road data.' in caplog.text
 
 
 def test_process_osm_pbf_to_gpkg_deletes_input_after_osmium(
@@ -370,6 +371,7 @@ def test_dockerfile_prepare_roads_structure_and_isolation() -> None:
     assert df_content.index('uv sync') < df_content.index('ENV UV_NO_SYNC=1')
     assert 'ENTRYPOINT' in df_content
     assert 'backend.scripts.prepare_roads' in df_content
+    assert 'backend/scripts/logging_utils.py' in df_content
 
     di_content = dockerignore_path.read_text(encoding='utf-8')
     assert di_content.startswith('#') or di_content.startswith('*')
@@ -377,7 +379,14 @@ def test_dockerfile_prepare_roads_structure_and_isolation() -> None:
     assert '!/.python-version' in di_content
     assert '!/pyproject.toml' in di_content
     assert '!/uv.lock' in di_content
+    assert '!/backend/scripts/logging_utils.py' in di_content
     assert '!/backend/scripts/prepare_roads.py' in di_content
+
+    for script_name in ('submit_roads_batch_job.sh',
+                        'submit_water_batch_job.sh'):
+        script_text = (repo_root / 'backend' / 'scripts' /
+                       script_name).read_text(encoding='utf-8')
+        assert 'backend/scripts/logging_utils.py' in script_text
 
 
 def test_fetch_or_cache_planet_pbf_cache_hit(
@@ -533,7 +542,7 @@ def test_download_planet_rejects_incomplete_and_never_caches(
 
 def test_main_cli_early_exit_when_gcs_output_fresh(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Verifies that main exits early when world_drivable_roads.gpkg is fresh in GCS."""
     monkeypatch.setattr('sys.argv', [
@@ -565,16 +574,16 @@ def test_main_cli_early_exit_when_gcs_output_fresh(
     monkeypatch.setattr(backend.scripts.prepare_roads,
                         '_compile_roads_dataset', fake_compile)
 
-    backend.scripts.prepare_roads.main()
+    with caplog.at_level(logging.INFO, logger='backend.scripts'):
+        backend.scripts.prepare_roads.main()
 
-    captured = capsys.readouterr()
-    assert 'is already fresh (50000000 bytes). Exiting early.' in captured.out
+    assert 'is already fresh (50000000 bytes). Exiting early.' in caplog.text
     assert not compile_called
 
 
 def test_main_cli_force_bypasses_early_exit_and_caches(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Verifies that --force bypasses early-exit and cached filtered PBF."""
     monkeypatch.setattr('sys.argv', [
@@ -626,10 +635,10 @@ def test_main_cli_force_bypasses_early_exit_and_caches(
     monkeypatch.setattr(backend.scripts.prepare_roads, 'upload_roads_to_gcs',
                         fake_upload)
 
-    backend.scripts.prepare_roads.main()
+    with caplog.at_level(logging.INFO, logger='backend.scripts'):
+        backend.scripts.prepare_roads.main()
 
-    captured = capsys.readouterr()
-    assert 'Exiting early' not in captured.out
+    assert 'Exiting early' not in caplog.text
     assert planet_fetched
     assert compiled
     assert uploaded
@@ -637,7 +646,7 @@ def test_main_cli_force_bypasses_early_exit_and_caches(
 
 def test_main_cli_uses_cached_filtered_pbf(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Verifies that fresh cached filtered PBF is used, skipping raw planet download."""
     monkeypatch.setattr('sys.argv', [
@@ -690,10 +699,10 @@ def test_main_cli_uses_cached_filtered_pbf(
     monkeypatch.setattr(backend.scripts.prepare_roads,
                         '_compile_roads_dataset', fake_compile)
 
-    backend.scripts.prepare_roads.main()
+    with caplog.at_level(logging.INFO, logger='backend.scripts'):
+        backend.scripts.prepare_roads.main()
 
-    captured = capsys.readouterr()
-    assert 'Using cached filtered PBF; skipping raw planet OSM download.' in captured.out
+    assert 'Using cached filtered PBF; skipping raw planet OSM download.' in caplog.text
     assert cached_filtered_called
     assert not planet_fetched
     assert compiled_input.endswith('filtered_roads.osm.pbf')

@@ -1,7 +1,9 @@
 """Shared structured console and Google Cloud Logging utilities for backend scripts."""
 
 import atexit
+import collections.abc
 import configparser
+import contextlib
 import dataclasses
 import logging
 import os
@@ -334,3 +336,26 @@ def configure_script_logging(
         _STATE.atexit_registered = True
 
     return script_logger
+
+
+@contextlib.contextmanager
+def script_logging(
+    script_name: str,
+    config_path: str | None = None,
+    *,
+    console_level: int = logging.INFO,
+    cloud_level: int = logging.INFO,
+    credentials_path: str | None = None,
+) -> collections.abc.Iterator[logging.Logger]:
+    """Context manager configuring script logging and flushing handlers on exit."""
+    logger = configure_script_logging(
+        script_name,
+        config_path,
+        console_level=console_level,
+        cloud_level=cloud_level,
+        credentials_path=credentials_path,
+    )
+    try:
+        yield logger
+    finally:
+        shutdown_logging()

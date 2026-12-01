@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import logging
 import pathlib
 import unittest.mock
 import geopandas as gpd
@@ -422,7 +423,7 @@ def test_main_cli_algorithm_routing(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_main_cli_road_proximity_error_surfacing(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Verifies that missing or stale road dataset errors are surfaced cleanly."""
     monkeypatch.setattr('backend.scripts.prepare_water.resolve_water_gpkg',
@@ -441,10 +442,11 @@ def test_main_cli_road_proximity_error_surfacing(
 
     monkeypatch.setattr('backend.scripts.prepare_roads.resolve_roads_gpkg',
                         raise_missing)
-    with pytest.raises(SystemExit) as exit_exc1:
-        backend.scripts.generate_game.main()
+    with caplog.at_level(logging.ERROR, logger='backend.scripts'):
+        with pytest.raises(SystemExit) as exit_exc1:
+            backend.scripts.generate_game.main()
     assert exit_exc1.value.code == 1
-    out1 = capsys.readouterr().out
+    out1 = caplog.text
     assert 'Execution Error:' in out1
     assert 'data/README.md' in out1
     assert 'gcloud storage cp' in out1
@@ -459,10 +461,12 @@ def test_main_cli_road_proximity_error_surfacing(
 
     monkeypatch.setattr('backend.scripts.prepare_roads.resolve_roads_gpkg',
                         raise_stale)
-    with pytest.raises(SystemExit) as exit_exc2:
-        backend.scripts.generate_game.main()
+    caplog.clear()
+    with caplog.at_level(logging.ERROR, logger='backend.scripts'):
+        with pytest.raises(SystemExit) as exit_exc2:
+            backend.scripts.generate_game.main()
     assert exit_exc2.value.code == 1
-    out2 = capsys.readouterr().out
+    out2 = caplog.text
     assert 'Execution Error:' in out2
     assert 'more than 6 months old' in out2
     assert 'data/README.md' in out2
@@ -471,7 +475,7 @@ def test_main_cli_road_proximity_error_surfacing(
 
 def test_main_cli_water_gpkg_error_surfacing(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Verifies that missing or stale water GeoPackage errors terminate execution."""
     monkeypatch.setattr('sys.argv',
@@ -486,10 +490,11 @@ def test_main_cli_water_gpkg_error_surfacing(
 
     monkeypatch.setattr('backend.scripts.prepare_water.resolve_water_gpkg',
                         raise_water_missing)
-    with pytest.raises(SystemExit) as exit_exc1:
-        backend.scripts.generate_game.main()
+    with caplog.at_level(logging.ERROR, logger='backend.scripts'):
+        with pytest.raises(SystemExit) as exit_exc1:
+            backend.scripts.generate_game.main()
     assert exit_exc1.value.code == 1
-    out1 = capsys.readouterr().out
+    out1 = caplog.text
     assert 'Execution Error:' in out1
     assert 'Water dataset' in out1
     assert 'data/README.md' in out1
@@ -504,10 +509,12 @@ def test_main_cli_water_gpkg_error_surfacing(
 
     monkeypatch.setattr('backend.scripts.prepare_water.resolve_water_gpkg',
                         raise_water_stale)
-    with pytest.raises(SystemExit) as exit_exc2:
-        backend.scripts.generate_game.main()
+    caplog.clear()
+    with caplog.at_level(logging.ERROR, logger='backend.scripts'):
+        with pytest.raises(SystemExit) as exit_exc2:
+            backend.scripts.generate_game.main()
     assert exit_exc2.value.code == 1
-    out2 = capsys.readouterr().out
+    out2 = caplog.text
     assert 'Execution Error:' in out2
     assert 'more than 6 months old' in out2
 
@@ -701,7 +708,7 @@ def test_resolve_game_title(tmp_path: pathlib.Path) -> None:
 
 def test_main_cli_title_resolution(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Verifies CLI title resolution from game_titles.json and fail-fast error paths."""
     mock_seed = unittest.mock.create_autospec(
@@ -764,10 +771,12 @@ def test_main_cli_title_resolution(
     monkeypatch.setattr(
         'sys.argv',
         ['generate_game.py', '--year', '2099', '--month', '12', '--preview'])
-    with pytest.raises(SystemExit) as exit_missing:
-        backend.scripts.generate_game.main()
+    caplog.clear()
+    with caplog.at_level(logging.ERROR, logger='backend.scripts'):
+        with pytest.raises(SystemExit) as exit_missing:
+            backend.scripts.generate_game.main()
     assert exit_missing.value.code == 1
-    assert 'Execution Error:' in capsys.readouterr().out
+    assert 'Execution Error:' in caplog.text
     mock_resolve_water.assert_not_called()
     mock_grid.assert_not_called()
     mock_seed.assert_not_called()
@@ -778,10 +787,12 @@ def test_main_cli_title_resolution(
         ['generate_game.py', '--year', '0', '--month', '1'],
     ):
         monkeypatch.setattr('sys.argv', bad_args)
-        with pytest.raises(SystemExit) as exit_invalid:
-            backend.scripts.generate_game.main()
+        caplog.clear()
+        with caplog.at_level(logging.ERROR, logger='backend.scripts'):
+            with pytest.raises(SystemExit) as exit_invalid:
+                backend.scripts.generate_game.main()
         assert exit_invalid.value.code == 1
-        assert 'Execution Error:' in capsys.readouterr().out
+        assert 'Execution Error:' in caplog.text
         mock_resolve_water.assert_not_called()
         mock_grid.assert_not_called()
         mock_seed.assert_not_called()

@@ -3,6 +3,7 @@
 import argparse
 import configparser
 import datetime
+import logging
 import os
 import shutil
 import subprocess
@@ -14,6 +15,10 @@ import geopandas as gpd
 import google.auth
 import google.auth.transport.requests
 import google.oauth2.service_account
+
+import backend.scripts.logging_utils
+
+LOGGER = logging.getLogger(__name__)
 
 DEFAULT_ROADS_GPKG_PATH: str = 'data/world_drivable_roads.gpkg'
 DEFAULT_MAP_BUCKET_NAME: str = 'geodashing-v2-map-data'
@@ -126,7 +131,7 @@ def _filter_and_cache_pbf_roads(
 ) -> None:
     """Filters OSM highway ways using osmium and caches to GCS if configured."""
     filtered_part_pbf = f'{filtered_pbf}.part'
-    print(f"Running osmium tags-filter on {input_pbf}...")
+    LOGGER.info("Running osmium tags-filter on %s...", input_pbf)
     hw_filter = ','.join(sorted(QUALIFYING_HIGHWAY_TYPES))
     cmd_osmium = [
         'osmium',
@@ -146,16 +151,19 @@ def _filter_and_cache_pbf_roads(
         os.remove(input_pbf)
 
     if bucket_name:
-        print(f'Caching filtered PBF to gs://{bucket_name}/'
-              f'{FILTERED_PBF_CACHE_OBJECT}...')
+        LOGGER.info('Caching filtered PBF to gs://%s/%s...', bucket_name,
+                    FILTERED_PBF_CACHE_OBJECT)
         try:
             upload_roads_to_gcs(filtered_pbf,
                                 bucket_name,
                                 credentials_path,
                                 object_name=FILTERED_PBF_CACHE_OBJECT)
         except (OSError, RuntimeError) as exc:
-            print(f'Warning: Caching filtered PBF to GCS failed ({exc}); '
-                  'continuing with local GeoPackage compilation.')
+            LOGGER.warning(
+                'Caching filtered PBF to GCS failed (%s); '
+                'continuing with local GeoPackage compilation.',
+                exc,
+            )
 
 
 def get_ogr2ogr_env(work_dir: str) -> dict[str, str]:
@@ -215,9 +223,9 @@ def _run_ogr2ogr_roads_export(
         '-gt',
         '100000',
     ]
-    print(f"Running ogr2ogr to generate {output_gpkg}...")
+    LOGGER.info("Running ogr2ogr to generate %s...", output_gpkg)
     subprocess.run(cmd_ogr, check=True, env=env)
-    print("GeoPackage compilation completed successfully.")
+    LOGGER.info("GeoPackage compilation completed successfully.")
 
 
 def process_osm_pbf_to_gpkg(
@@ -388,10 +396,15 @@ def upload_roads_to_gcs(
     if not upload_url:
         raise RuntimeError('Missing Location header in GCS upload initiation')
 
-    print(f'Uploading {local_path} ({total_size / (1024 * 1024):.1f} MB) to '
-          f'gs://{bucket_name}/{object_name}...')
+    LOGGER.info(
+        'Uploading %s (%.1f MB) to gs://%s/%s...',
+        local_path,
+        total_size / (1024 * 1024),
+        bucket_name,
+        object_name,
+    )
     _stream_chunks_to_gcs(session, upload_url, local_path, total_size)
-    print('GCS upload succeeded.')
+    LOGGER.info('GCS upload succeeded.')
 
 
 def download_roads_from_gcs(
@@ -416,7 +429,8 @@ def download_roads_from_gcs(
     download_url = (f'https://storage.googleapis.com/storage/v1/b/'
                     f'{bucket_name}/o/{encoded_name}?alt=media')
 
-    print(f'Downloading gs://{bucket_name}/{object_name} to {local_path}...')
+    LOGGER.info('Downloading gs://%s/%s to %s...', bucket_name, object_name,
+                local_path)
     resp = session.get(download_url, stream=True, timeout=300)
     if resp.status_code != 200:
         raise RuntimeError(
@@ -436,7 +450,7 @@ def download_roads_from_gcs(
         raise
 
     file_size_mb = os.path.getsize(local_path) / (1024 * 1024)
-    print(f'Downloaded {file_size_mb:.1f} MB successfully.')
+    LOGGER.info('Downloaded %.1f MB successfully.', file_size_mb)
 
 
 def _check_gcs_planet_cache(
@@ -460,8 +474,12 @@ def _check_gcs_planet_cache(
     age_s = (datetime.datetime.now(datetime.timezone.utc) -
              updated_dt).total_seconds()
     if age_s > PLANET_PBF_CACHE_MAX_AGE_S:
-        print(f'GCS cache gs://{bucket_name}/{object_name} expired '
-              f'({age_s / 86400:.1f} days old).')
+        LOGGER.info(
+            'GCS cache gs://%s/%s expired (%.1f days old).',
+            bucket_name,
+            object_name,
+            age_s / 86400,
+        )
         return None
     return size
 
@@ -534,8 +552,12 @@ def fetch_cached_filtered_pbf(
     if cached_size is None:
         return False
 
-    print(f'Found fresh GCS filtered cache gs://{bucket_name}/'
-          f'{FILTERED_PBF_CACHE_OBJECT} ({cached_size} bytes).')
+    LOGGER.info(
+        'Found fresh GCS filtered cache gs://%s/%s (%d bytes).',
+        bucket_name,
+        FILTERED_PBF_CACHE_OBJECT,
+        cached_size,
+    )
     try:
         download_roads_from_gcs(dest_path,
                                 bucket_name,
@@ -544,9 +566,11 @@ def fetch_cached_filtered_pbf(
         _verify_planet_download(dest_path, expected_size=cached_size)
         return True
     except (OSError, RuntimeError, subprocess.CalledProcessError) as exc:
-        print(
-            f'Warning: GCS filtered cache download or validation failed ({exc}); '
-            'falling back to raw OSM download and filtering.')
+        LOGGER.warning(
+            'GCS filtered cache download or validation failed (%s); '
+            'falling back to raw OSM download and filtering.',
+            exc,
+        )
         if os.path.exists(dest_path):
             os.remove(dest_path)
         return False
@@ -607,8 +631,12 @@ def fetch_or_cache_planet_pbf(
     if not force:
         cached_size = _check_gcs_planet_cache(bucket_name, credentials_path)
         if cached_size is not None:
-            print(f'Found fresh GCS cache gs://{bucket_name}/'
-                  f'{PLANET_PBF_CACHE_OBJECT} ({cached_size} bytes).')
+            LOGGER.info(
+                'Found fresh GCS cache gs://%s/%s (%d bytes).',
+                bucket_name,
+                PLANET_PBF_CACHE_OBJECT,
+                cached_size,
+            )
             try:
                 download_roads_from_gcs(dest_path,
                                         bucket_name,
@@ -618,15 +646,21 @@ def fetch_or_cache_planet_pbf(
                 return dest_path
             except (OSError, RuntimeError,
                     subprocess.CalledProcessError) as exc:
-                print(
-                    f'Warning: GCS cache download or validation failed ({exc}); '
-                    'falling back to OSM mirrors.')
+                LOGGER.warning(
+                    'GCS cache download or validation failed (%s); '
+                    'falling back to OSM mirrors.',
+                    exc,
+                )
                 if os.path.exists(dest_path):
                     os.remove(dest_path)
-    print('Downloading planet-latest.osm.pbf from OpenStreetMap mirrors...')
+    LOGGER.info(
+        'Downloading planet-latest.osm.pbf from OpenStreetMap mirrors...')
     _download_planet_from_mirrors(dest_path)
-    print(f'Caching verified PBF to gs://{bucket_name}/'
-          f'{PLANET_PBF_CACHE_OBJECT}...')
+    LOGGER.info(
+        'Caching verified PBF to gs://%s/%s...',
+        bucket_name,
+        PLANET_PBF_CACHE_OBJECT,
+    )
     upload_roads_to_gcs(dest_path,
                         bucket_name,
                         credentials_path,
@@ -759,15 +793,18 @@ def _compile_roads_dataset(
                                 credentials_path=credentials_path)
         return
 
-    print(f'Reading raw road data from {input_path}...')
+    LOGGER.info('Reading raw road data from %s...', input_path)
     raw_gdf = gpd.read_file(input_path)
-    print(f'Loaded {len(raw_gdf)} features. Filtering drivable roads...')
+    LOGGER.info('Loaded %d features. Filtering drivable roads...',
+                len(raw_gdf))
     filtered_gdf = filter_drivable_roads(raw_gdf)
-    print(
-        f'Filtered down to {len(filtered_gdf)} segments. Exporting to {output_path}...'
+    LOGGER.info(
+        'Filtered down to %d segments. Exporting to %s...',
+        len(filtered_gdf),
+        output_path,
     )
     export_roads_geopackage(filtered_gdf, output_path)
-    print('Export completed successfully.')
+    LOGGER.info('Export completed successfully.')
 
 
 def main() -> None:
@@ -819,54 +856,61 @@ def main() -> None:
                         fallback=None)
     cred_clean = cred_path.strip('"\'') if cred_path else None
 
-    try:
-        if not args.input:
-            print('Error: --input is required when preparing road data.')
+    with backend.scripts.logging_utils.script_logging(
+            'prepare_roads', args.config, credentials_path=cred_clean):
+        try:
+            if not args.input:
+                LOGGER.error('--input is required when preparing road data.')
+                sys.exit(1)
+
+            # Stage 0: Early-exit check if output in GCS is already fresh
+            if args.upload_gcs and not args.force:
+                cached_output_size = _check_gcs_planet_cache(
+                    bucket_name, cred_clean, object_name=ROADS_GPKG_GCS_OBJECT)
+                if cached_output_size is not None:
+                    LOGGER.info(
+                        'Destination gs://%s/%s is already fresh (%d bytes). Exiting early.',
+                        bucket_name,
+                        ROADS_GPKG_GCS_OBJECT,
+                        cached_output_size,
+                    )
+                    return
+
+            # Stage 1 & 2: Filtered PBF cache check or raw planet download + filtering
+            skipped_osmium = False
+            work_dir = os.path.dirname(os.path.abspath(args.output))
+            filtered_cache_local = os.path.join(work_dir,
+                                                'filtered_roads.osm.pbf')
+
+            if args.download_planet_osm:
+                if not args.force and fetch_cached_filtered_pbf(
+                        filtered_cache_local, bucket_name, cred_clean):
+                    LOGGER.info(
+                        'Using cached filtered PBF; skipping raw planet OSM download.'
+                    )
+                    skipped_osmium = True
+                else:
+                    fetch_or_cache_planet_pbf(args.input,
+                                              bucket_name,
+                                              cred_clean,
+                                              force=args.force)
+
+            effective_input = (filtered_cache_local
+                               if skipped_osmium else args.input)
+            _compile_roads_dataset(
+                effective_input,
+                args.output,
+                delete_input=True if skipped_osmium else args.delete_input,
+                bucket_name=bucket_name,
+                credentials_path=cred_clean)
+
+            if args.upload_gcs:
+                upload_roads_to_gcs(args.output, bucket_name, cred_clean)
+
+        except (OSError, RuntimeError, ValueError, configparser.Error,
+                subprocess.CalledProcessError) as exc:
+            LOGGER.error('Road dataset preparation failed: %s', exc)
             sys.exit(1)
-
-        # Stage 0: Early-exit check if output in GCS is already fresh
-        if args.upload_gcs and not args.force:
-            cached_output_size = _check_gcs_planet_cache(
-                bucket_name, cred_clean, object_name=ROADS_GPKG_GCS_OBJECT)
-            if cached_output_size is not None:
-                print(
-                    f'Destination gs://{bucket_name}/{ROADS_GPKG_GCS_OBJECT} '
-                    f'is already fresh ({cached_output_size} bytes). Exiting early.'
-                )
-                return
-
-        # Stage 1 & 2: Filtered PBF cache check or raw planet download + filtering
-        skipped_osmium = False
-        work_dir = os.path.dirname(os.path.abspath(args.output))
-        filtered_cache_local = os.path.join(work_dir, 'filtered_roads.osm.pbf')
-
-        if args.download_planet_osm:
-            if not args.force and fetch_cached_filtered_pbf(
-                    filtered_cache_local, bucket_name, cred_clean):
-                print(
-                    'Using cached filtered PBF; skipping raw planet OSM download.'
-                )
-                skipped_osmium = True
-            else:
-                fetch_or_cache_planet_pbf(args.input,
-                                          bucket_name,
-                                          cred_clean,
-                                          force=args.force)
-
-        effective_input = filtered_cache_local if skipped_osmium else args.input
-        _compile_roads_dataset(
-            effective_input,
-            args.output,
-            delete_input=True if skipped_osmium else args.delete_input,
-            bucket_name=bucket_name,
-            credentials_path=cred_clean)
-
-        if args.upload_gcs:
-            upload_roads_to_gcs(args.output, bucket_name, cred_clean)
-
-    except (OSError, RuntimeError, ValueError, configparser.Error) as exc:
-        print(f'Execution Error: {exc}')
-        sys.exit(1)
 
 
 if __name__ == '__main__':
