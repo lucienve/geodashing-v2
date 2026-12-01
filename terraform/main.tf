@@ -217,8 +217,7 @@ resource "google_artifact_registry_repository" "batch" {
     action = "DELETE"
 
     condition {
-      tag_state  = "UNTAGGED"
-      older_than = "0s"
+      tag_state = "UNTAGGED"
     }
   }
 
