@@ -42,3 +42,9 @@ GCS_MAP_DATA_BUCKET_NAME = "geodashing-v2-map-data"
 ROADS_GPKG_PATH = "data/world_drivable_roads.gpkg"
 ; Local path to cached water/coastline GeoPackage file (e.g. data/world_osm_water.gpkg)
 WATER_GPKG_PATH = "data/world_osm_water.gpkg"
+
+[logging]
+; GCP project ID receiving structured Python script logs
+CLOUD_LOGGING_PROJECT_ID = "geodashing-v2"
+; Environment tag attached to Cloud Logging entries (e.g. production, development)
+LOGGING_ENVIRONMENT = "production"
