@@ -308,3 +308,50 @@ resource "google_apikeys_key" "ui_api_key" {
     }
   }
 }
+
+# -----------------------------------------------------------------------------
+# Google Cloud Logging - Dedicated 90-Day Geodashing Log Bucket & Routing
+# -----------------------------------------------------------------------------
+
+locals {
+  geodashing_log_filter = "logName =~ \"^projects/[^/]+/logs/(geodashing_access|geodashing_error|geodashing_turnover|geodashing-scripts|batch_.*)$\" OR resource.type = \"batch.googleapis.com/Job\""
+}
+
+resource "google_logging_project_bucket_config" "geodashing" {
+  project        = var.project_id
+  location       = "global"
+  bucket_id      = "geodashing"
+  retention_days = 90
+  description    = "Dedicated log bucket for Geodashing V2 Apache, PHP, Python scripts, and Cloud Batch logs (90-day retention)"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  depends_on = [
+    google_project_service.logging,
+  ]
+}
+
+resource "google_logging_project_sink" "geodashing_bucket" {
+  name        = "geodashing-log-bucket"
+  project     = var.project_id
+  destination = "logging.googleapis.com/projects/${var.project_id}/locations/${google_logging_project_bucket_config.geodashing.location}/buckets/${google_logging_project_bucket_config.geodashing.bucket_id}"
+  filter      = local.geodashing_log_filter
+  description = "Routes Geodashing application, Apache, turnover, and Cloud Batch logs into the 90-day geodashing bucket"
+
+  depends_on = [
+    google_project_service.logging,
+  ]
+}
+
+resource "google_logging_project_exclusion" "geodashing_default" {
+  name        = "exclude-geodashing-from-default"
+  project     = var.project_id
+  description = "Prevents duplicating Geodashing logs in _Default after routing them to the 90-day geodashing bucket"
+  filter      = local.geodashing_log_filter
+
+  depends_on = [
+    google_logging_project_sink.geodashing_bucket,
+  ]
+}

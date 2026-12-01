@@ -42,3 +42,13 @@ output "ui_api_key_id" {
   description = "The resource ID of the UI Maps API key."
   value       = google_apikeys_key.ui_api_key.id
 }
+
+output "geodashing_log_bucket_id" {
+  description = "The bucket ID of the dedicated 90-day Geodashing Cloud Logging bucket."
+  value       = google_logging_project_bucket_config.geodashing.bucket_id
+}
+
+output "geodashing_log_bucket_name" {
+  description = "The full resource name of the dedicated 90-day Geodashing Cloud Logging bucket."
+  value       = google_logging_project_bucket_config.geodashing.name
+}
