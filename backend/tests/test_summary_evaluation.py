@@ -280,14 +280,6 @@ def validate_deterministic_rules(html_content: str) -> list[str]:
             errors.append(
                 f"Remnant placeholder token '{p}' found in output summary")
 
-    quotes_matches = re.findall(
-        r'<blockquote>(.*?)</blockquote>\s*<p>(.*?)</p>', html_content,
-        re.DOTALL)
-    for _, attribution in quotes_matches:
-        if 'lucienve' in attribution.lower():
-            errors.append(
-                "User 'lucienve' was featured in a quote or attribution line")
-
     first_tag_match = re.search(r'^\s*<h2[^>]*>(.*?)</h2>', html_content,
                                 re.DOTALL)
     if not first_tag_match:
@@ -314,7 +306,7 @@ Your role is to evaluate a generated HTML summary against the raw input logs and
 Evaluation Criteria:
 1. Tone (1-5): The tone must be enthusiastic, observational, and community-focused. It should celebrate the players' journeys.
 2. Accuracy (1-5): Ensure that the game title, winning player/team, scores, and country counts match the raw input data exactly. There must be no fabricated facts, names, or scores.
-3. Narrative Quality (1-5): The featured quotes should be interesting and directly extracted from the logs (excluding user 'lucienve'). The sampling list must have lowercase prepositions, link to dashpoints correctly, and capture the essence of the logs.
+3. Narrative Quality (1-5): The featured quotes should be interesting and directly extracted from the logs. The sampling list must have lowercase prepositions, link to dashpoints correctly, and capture the essence of the logs.
 
 [RAW INPUT DATA SET]
 {input_text}

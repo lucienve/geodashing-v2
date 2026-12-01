@@ -94,8 +94,8 @@ following project rules:
   URL-encoded as `%20`.
 - **Image Anchors:** Images must use pre-computed `thumb_url` paths wrapped in
   `<a>` tags pointing to the full-size `url`.
-- **Negative Checks:** Asserts that placeholder tokens like `[Location]` or the
-  system username `lucienve` do not appear in the generated content.
+- **Negative Checks:** Asserts that placeholder tokens like `[Location]` do not
+  appear in the generated content.
 
 ### Tier 2: LLM-as-a-Judge
 
