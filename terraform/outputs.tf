@@ -52,3 +52,23 @@ output "geodashing_log_bucket_name" {
   description = "The full resource name of the dedicated 90-day Geodashing Cloud Logging bucket."
   value       = google_logging_project_bucket_config.geodashing.name
 }
+
+output "alert_notification_channel_name" {
+  description = "The resource name of the admin email Cloud Monitoring notification channel."
+  value       = google_monitoring_notification_channel.admin_email.name
+}
+
+output "script_failures_alert_policy_name" {
+  description = "The resource name of the script, turnover, and Cloud Batch failures alert policy."
+  value       = google_monitoring_alert_policy.script_failures.name
+}
+
+output "php_apache_errors_alert_policy_name" {
+  description = "The resource name of the PHP and Apache error logs alert policy."
+  value       = google_monitoring_alert_policy.php_apache_errors.name
+}
+
+output "http_5xx_responses_alert_policy_name" {
+  description = "The resource name of the Apache HTTP 5xx responses alert policy."
+  value       = google_monitoring_alert_policy.http_5xx_responses.name
+}

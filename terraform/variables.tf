@@ -15,3 +15,9 @@ variable "region" {
   type        = string
   default     = "us-east1"
 }
+
+variable "alert_notification_email" {
+  description = "Email address receiving Google Cloud Monitoring alert notifications for Geodashing."
+  type        = string
+  default     = "lucienve@gmail.com"
+}

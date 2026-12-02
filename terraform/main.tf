@@ -354,3 +354,203 @@ resource "google_logging_project_exclusion" "geodashing_default" {
     google_logging_project_sink.geodashing_bucket,
   ]
 }
+
+# -----------------------------------------------------------------------------
+# Google Cloud Monitoring - Alerting & Notification Channels
+# -----------------------------------------------------------------------------
+
+resource "google_monitoring_notification_channel" "admin_email" {
+  project      = var.project_id
+  display_name = "Geodashing Admin Email"
+  type         = "email"
+
+  labels = {
+    email_address = var.alert_notification_email
+  }
+
+  depends_on = [
+    google_project_service.monitoring,
+  ]
+}
+
+resource "google_monitoring_alert_policy" "script_failures" {
+  project      = var.project_id
+  display_name = "Geodashing Script & Turnover Failures"
+  combiner     = "OR"
+  severity     = "ERROR"
+  enabled      = true
+
+  conditions {
+    display_name = "Geodashing script, turnover, or Cloud Batch failure"
+
+    condition_matched_log {
+      filter = trimspace(<<-EOT
+        (
+          logName = "projects/${var.project_id}/logs/geodashing-scripts"
+          AND severity >= ERROR
+          AND NOT labels.environment = "development"
+        )
+        OR (
+          logName =~ "^projects/[^/]+/logs/geodashing_turnover$"
+          AND (
+            severity >= ERROR
+            OR textPayload =~ "(\\b(ERROR|CRITICAL)\\b|(^|\\s)error:|Traceback|Turnover Aborted|RuntimeError|Execution Error|ModuleNotFoundError|SyntaxError|Permission denied|command not found|No such file or directory|\\bKilled\\b)"
+            OR jsonPayload.message =~ "(\\b(ERROR|CRITICAL)\\b|(^|\\s)error:|Traceback|Turnover Aborted|RuntimeError|Execution Error|ModuleNotFoundError|SyntaxError|Permission denied|command not found|No such file or directory|\\bKilled\\b)"
+          )
+        )
+        OR (
+          logName =~ "^projects/${var.project_id}/logs/batch_(task|agent)_logs$"
+          AND severity >= ERROR
+          AND NOT textPayload =~ "exit code 50001"
+          AND NOT jsonPayload.message =~ "exit code 50001"
+        )
+      EOT
+      )
+    }
+  }
+
+  alert_strategy {
+    auto_close           = "21600s"
+    notification_prompts = ["OPENED"]
+
+    notification_rate_limit {
+      period = "300s"
+    }
+  }
+
+  notification_channels = [
+    google_monitoring_notification_channel.admin_email.name,
+  ]
+
+  documentation {
+    mime_type = "text/markdown"
+    content = trimspace(<<-EOT
+      A Geodashing backend Python script, monthly turnover cron job, or Cloud Batch dataset job reported an error.
+
+      Inspect the `geodashing` log bucket in Cloud Logging (`geodashing-scripts`, `geodashing_turnover`, `batch_task_logs`, or `batch_agent_logs`) for the full error message and traceback.
+    EOT
+    )
+  }
+
+  depends_on = [
+    google_project_service.monitoring,
+    google_logging_project_sink.geodashing_bucket,
+  ]
+}
+
+resource "google_monitoring_alert_policy" "php_apache_errors" {
+  project      = var.project_id
+  display_name = "Geodashing PHP & Apache Error Logs"
+  combiner     = "OR"
+  severity     = "WARNING"
+  enabled      = true
+
+  conditions {
+    display_name = "Actionable PHP or Apache error log entry"
+
+    condition_matched_log {
+      filter = trimspace(<<-EOT
+        logName =~ "^projects/[^/]+/logs/geodashing_error$"
+        AND (
+          severity >= WARNING
+          OR (
+            jsonPayload.module = "php"
+            AND severity >= NOTICE
+          )
+          OR textPayload =~ "PHP (Notice|Deprecated|Warning|Fatal error|Parse error|Uncaught)"
+        )
+        AND NOT jsonPayload.message =~ "(AH01630|AH01276|AH10244|AH02042|AH02032|AH00126|not found or unable to stat|GoogleGroupService: \\S+ (is already a member of|is not in)|APP_ENV=testing:)"
+        AND NOT textPayload =~ "(AH01630|AH01276|AH10244|AH02042|AH02032|AH00126|not found or unable to stat|GoogleGroupService: \\S+ (is already a member of|is not in)|APP_ENV=testing:)"
+      EOT
+      )
+
+      label_extractors = {
+        apache_module = "EXTRACT(jsonPayload.module)"
+      }
+    }
+  }
+
+  alert_strategy {
+    auto_close           = "43200s"
+    notification_prompts = ["OPENED"]
+
+    notification_rate_limit {
+      period = "3600s"
+    }
+  }
+
+  notification_channels = [
+    google_monitoring_notification_channel.admin_email.name,
+  ]
+
+  documentation {
+    mime_type = "text/markdown"
+    content = trimspace(<<-EOT
+      An actionable PHP or Apache log entry was recorded in `geodashing_error`.
+
+      - **Apache Module**: `$${log.extracted_label.apache_module}`
+
+      Inspect `logName="projects/lucien-vm-1/logs/geodashing_error"` in the `geodashing` log bucket for details.
+    EOT
+    )
+  }
+
+  depends_on = [
+    google_project_service.monitoring,
+    google_logging_project_sink.geodashing_bucket,
+  ]
+}
+
+resource "google_monitoring_alert_policy" "http_5xx_responses" {
+  project      = var.project_id
+  display_name = "Geodashing Apache HTTP 5xx Responses"
+  combiner     = "OR"
+  severity     = "ERROR"
+  enabled      = true
+
+  conditions {
+    display_name = "Apache HTTP 5xx access log entry"
+
+    condition_matched_log {
+      filter = trimspace(<<-EOT
+        logName =~ "^projects/[^/]+/logs/geodashing_access$"
+        AND httpRequest.status >= 500
+      EOT
+      )
+
+      label_extractors = {
+        http_status = "EXTRACT(httpRequest.status)"
+      }
+    }
+  }
+
+  alert_strategy {
+    auto_close           = "43200s"
+    notification_prompts = ["OPENED"]
+
+    notification_rate_limit {
+      period = "3600s"
+    }
+  }
+
+  notification_channels = [
+    google_monitoring_notification_channel.admin_email.name,
+  ]
+
+  documentation {
+    mime_type = "text/markdown"
+    content = trimspace(<<-EOT
+      Apache served an HTTP 5xx response on Geodashing.
+
+      - **HTTP Status**: `$${log.extracted_label.http_status}`
+
+      Inspect `geodashing_access` and correlated `geodashing_error` entries in the `geodashing` log bucket.
+    EOT
+    )
+  }
+
+  depends_on = [
+    google_project_service.monitoring,
+    google_logging_project_sink.geodashing_bucket,
+  ]
+}

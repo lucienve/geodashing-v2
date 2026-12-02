@@ -3129,3 +3129,33 @@ geographic games where they are tasked with reaching randomly generated
     [`backend/config.ini.example`](../backend/config.ini.example),
     [`docs/admin_guide.md`](admin_guide.md), and
     [`docs/game_rollover.md`](game_rollover.md).
+
+### 112. Terraform Cloud Monitoring Alerting & Script Exception Hardening
+
+- **Terraform-Managed Cloud Monitoring Alerting (`geodashing-v2`)**:
+  - Added `alert_notification_email` to
+    [`terraform/variables.tf`](../terraform/variables.tf) (with sanitized
+    placeholder in
+    [`terraform/terraform.tfvars.example`](../terraform/terraform.tfvars.example)),
+    `google_monitoring_notification_channel.admin_email`, and three log-based
+    `google_monitoring_alert_policy` resources (`script_failures`,
+    `php_apache_errors`, `http_5xx_responses`) in
+    [`terraform/main.tf`](../terraform/main.tf) with corresponding outputs in
+    [`terraform/outputs.tf`](../terraform/outputs.tf).
+  - Covers backend Python scripts (`geodashing-scripts` `ERROR+` excluding
+    `development`), monthly turnover cron logs (`geodashing_turnover` including
+    `uv` `error:` startup failures), Cloud Batch (`batch_task_logs` /
+    `batch_agent_logs` excluding transient `exit code 50001`), actionable PHP
+    and Apache logs (`geodashing_error` `WARNING+`, `mod_php` `NOTICE+`
+    including `error_log()`, `PHP Notice`, and `PHP Deprecated`, minus scanner
+    and benign `GoogleGroupService` noise), and `geodashing_access` HTTP `5xx`
+    responses.
+- **Unhandled Python Exception Logging & Docs**:
+  - Hardened `script_logging()` in
+    [`backend/scripts/logging_utils.py`](../backend/scripts/logging_utils.py) to
+    log unhandled `Exception` instances at `ERROR` with traceback before
+    re-raising and flushing handlers, with unit tests in
+    [`backend/tests/test_logging_utils.py`](../backend/tests/test_logging_utils.py).
+  - Updated Step 5 of [`docs/admin_guide.md`](admin_guide.md) with Terraform
+    alerting documentation, cross-project overlap guidance for `lucien-vm-1`,
+    and operational caveats.

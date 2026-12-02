@@ -1,3 +1,4 @@
-project_id     = "geodashing-v2"
-project_number = "927002408097"
-region         = "us-east1"
+project_id               = "geodashing-v2"
+project_number           = "927002408097"
+region                   = "us-east1"
+alert_notification_email = "alerts@example.com"

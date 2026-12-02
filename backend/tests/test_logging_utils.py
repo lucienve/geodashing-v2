@@ -552,3 +552,48 @@ def test_cli_scripts_use_explicit_script_logger() -> None:
         source = (scripts_dir / filename).read_text(encoding="utf-8")
         assert "logging.getLogger(__name__)" not in source
         assert "get_script_logger(" in source
+
+
+def test_script_logging_logs_and_reraises_unhandled_exception(
+    caplog: pytest.LogCaptureFixture,
+    tmp_path: pathlib.Path,
+) -> None:
+    """Verify unhandled exceptions are logged at ERROR with traceback and re-raised."""
+    config_file = tmp_path / "config.ini"
+    package_logger = logging.getLogger(
+        backend.scripts.logging_utils.PACKAGE_LOGGER_NAME)
+
+    with caplog.at_level(logging.ERROR, logger="backend.scripts"):
+        with pytest.raises(KeyError, match="missing_key"):
+            with backend.scripts.logging_utils.script_logging(
+                    "crash_test", str(config_file)):
+                raise KeyError("missing_key")
+
+    error_records = [
+        rec for rec in caplog.records if rec.levelno == logging.ERROR
+        and "Unhandled exception in script 'crash_test'" in rec.getMessage()
+    ]
+    assert len(error_records) == 1
+    assert error_records[0].exc_info is not None
+    assert "missing_key" in caplog.text
+    assert len(package_logger.handlers) == 0
+
+
+def test_script_logging_does_not_log_system_exit(
+    caplog: pytest.LogCaptureFixture,
+    tmp_path: pathlib.Path,
+) -> None:
+    """Verify SystemExit propagates without emitting an unhandled-exception log."""
+    config_file = tmp_path / "config.ini"
+    package_logger = logging.getLogger(
+        backend.scripts.logging_utils.PACKAGE_LOGGER_NAME)
+
+    with caplog.at_level(logging.ERROR, logger="backend.scripts"):
+        with pytest.raises(SystemExit) as exc_info:
+            with backend.scripts.logging_utils.script_logging(
+                    "exit_test", str(config_file)):
+                raise SystemExit(1)
+
+    assert exc_info.value.code == 1
+    assert "Unhandled exception" not in caplog.text
+    assert len(package_logger.handlers) == 0

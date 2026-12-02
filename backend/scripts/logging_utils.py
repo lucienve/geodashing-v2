@@ -357,7 +357,12 @@ def script_logging(
     cloud_level: int = logging.INFO,
     credentials_path: str | None = None,
 ) -> collections.abc.Iterator[logging.Logger]:
-    """Context manager configuring script logging and flushing handlers on exit."""
+    """Context manager configuring script logging and flushing handlers on exit.
+
+    Logs any unhandled `Exception` at `ERROR` severity with traceback before
+    re-raising and flushing handlers so unexpected script crashes reach Cloud
+    Logging.
+    """
     logger = configure_script_logging(
         script_name,
         config_path,
@@ -367,5 +372,8 @@ def script_logging(
     )
     try:
         yield logger
+    except Exception:
+        logger.exception("Unhandled exception in script '%s'", script_name)
+        raise
     finally:
         shutdown_logging()

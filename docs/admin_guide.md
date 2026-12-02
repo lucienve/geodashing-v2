@@ -618,39 +618,69 @@ and write output to `/var/log/geodashing/turnover.log`:
    sudo chmod 644 /etc/cron.d/geodashing-turnover
    ```
 
-### Step 5: Setting Up Google Cloud Alerting for Turnover Failures
+### Step 5: Google Cloud Monitoring Alerting (Terraform-Managed)
 
-Whenever the monthly turnover fails, `game_utils.py` emits a structured `ERROR`
-record to `geodashing-scripts` and writes the formatted error line to `stderr`
-(captured in `/var/log/geodashing/turnover.log`) before exiting with code `1`.
+Cloud Monitoring alerting in `geodashing-v2` is defined as code in
+[`terraform/main.tf`](../terraform/main.tf) and routed to the administrator
+email configured via `alert_notification_email` in
+[`terraform/variables.tf`](../terraform/variables.tf)
+(`google_monitoring_notification_channel.admin_email`, defaulting to
+`lucienve@gmail.com`).
 
-To configure an automated Google Cloud email alert in `geodashing-v2`:
+#### Configured Alert Policies
 
-1. Navigate to **Google Cloud Console > Monitoring > Alerting** in project
-   `geodashing-v2`.
-2. Click **Create Policy**.
-3. Choose a log-based alert (or log-based metric) using the filter below (note
-   that Ops Agent `type: files` emits lines under `jsonPayload.message`):
+1. **`Geodashing Script & Turnover Failures`** (`script_failures`, severity
+   `ERROR`, 300s rate limit, 6h auto-close):
+   - **`geodashing-scripts`**: Matches `severity >= ERROR` (excluding
+     `labels.environment="development"`), covering explicit script errors and
+     unhandled Python exceptions logged via
+     [`backend/scripts/logging_utils.py`](../backend/scripts/logging_utils.py).
+   - **`geodashing_turnover`**: Matches `severity >= ERROR` and failure strings
+     in `/var/log/geodashing/turnover.log` (`ERROR`, `CRITICAL`, `uv` `error:`
+     startup failures, `Traceback`, `Turnover Aborted`, `RuntimeError`,
+     `Execution Error`, `ModuleNotFoundError`, `SyntaxError`,
+     `Permission denied`, `command not found`, `No such file or directory`, and
+     `Killed`).
+   - **Cloud Batch (`batch_task_logs` / `batch_agent_logs`)**: Matches
+     `severity >= ERROR`, excluding transient Spot preemption retry entries
+     (`exit code 50001`).
+   - _Label extraction omitted intentionally_: Leaving `label_extractors` unset
+     coalesces failures emitted to both `geodashing-scripts` and
+     `geodashing_turnover` (or `batch_*`) into a single notification window.
+2. **`Geodashing PHP & Apache Error Logs`** (`php_apache_errors`, severity
+   `WARNING`, 3600s rate limit, 12h auto-close):
+   - Matches `geodashing_error` entries at `severity >= WARNING`, Apache
+     `mod_php` entries at `severity >= NOTICE` (covering `error_log()`,
+     `PHP Notice`, `PHP Deprecated`, `PHP Warning`, and fatal/parse errors), and
+     unparsed `textPayload` PHP error lines.
+   - Excludes known internet scanner traffic (`AH01630`, `AH01276`, `AH10244`,
+     `AH02042`, `AH02032`, `AH00126`, `not found or unable to stat`) and benign
+     `GoogleGroupService` idempotency or `APP_ENV=testing:` messages.
+3. **`Geodashing Apache HTTP 5xx Responses`** (`http_5xx_responses`, severity
+   `ERROR`, 3600s rate limit, 12h auto-close):
+   - Matches `geodashing_access` entries where `httpRequest.status >= 500`.
 
-   ```text
-   (
-     log_name=~"projects/.*/logs/geodashing-scripts$"
-     AND labels.script="game_utils"
-     AND severity>=ERROR
-   )
-   OR
-   (
-     log_name=~"projects/.*/logs/geodashing_turnover$"
-     AND (
-       textPayload=~"(ERROR|Traceback|Turnover Aborted|RuntimeError|Execution Error)"
-       OR jsonPayload.message=~"(ERROR|Traceback|Turnover Aborted|RuntimeError|Execution Error)"
-     )
-   )
-   ```
+#### Deploying Terraform Alerting Changes
 
-4. Set the trigger condition to
-   `Condition is met if any time series violates threshold (Count > 0 in 5 minutes)`
-   with a notification rate limit (e.g., `3600s`).
-5. Under **Notification Channels**, select or create an email channel (e.g.,
-   administrator email `lucienve@gmail.com`).
-6. Set the policy name to `Geodashing Monthly Turnover Failure Alert` and save.
+Preview and apply infrastructure changes manually from the repository root:
+
+```bash
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply
+```
+
+#### Operational Notes & Known Caveats
+
+- **Cross-Project Overlap (`lucien-vm-1`)**: Because `lucien-vm-1` still stores
+  `geodashing_error` in its local `_Default` bucket, any VM-wide
+  `"Webserver log alerts"` policy (`severity >= WARNING`) in `lucien-vm-1` will
+  also fire on `geodashing_error` entries. To avoid duplicate emails, exclude
+  `NOT logName="projects/lucien-vm-1/logs/geodashing_error"` in `lucien-vm-1`'s
+  VM-level policy.
+- **Cloud Batch Spot Preemptions & Scheduling**: Transient Spot preemptions
+  (`exit code 50001`) are retried up to 3 times; if all retries fail with only
+  `exit code 50001`, or if a job fails during pre-VM scheduling before Batch
+  agent logs start, inspect job status via `gcloud batch jobs describe`.
+- **Manual One-Off PHP CLI Utilities**: Interactive CLI scripts
+  (`sync_mailing_list.php`, `catchup_emails.php`, `recreate_thumbnails.php`)
+  report output directly to local `stdout`/`stderr` rather than Cloud Logging.
