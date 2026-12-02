@@ -3,7 +3,6 @@
 import argparse
 import configparser
 import json
-import logging
 import os
 import sys
 import tempfile
@@ -22,7 +21,7 @@ import mysql.connector.cursor
 import backend.scripts.db_utils
 import backend.scripts.logging_utils
 
-LOGGER = logging.getLogger(__name__)
+LOGGER = backend.scripts.logging_utils.get_script_logger("generate_summary")
 
 
 class LogEntry(typing.TypedDict):

@@ -1,8 +1,11 @@
 """Unit tests for the shared logging_utils module."""
 
 import collections.abc
+import contextlib
 import logging
 import pathlib
+import runpy
+import sys
 import unittest.mock
 
 import google.api_core.exceptions
@@ -487,3 +490,65 @@ def test_bounded_background_transport_sets_grace_period(
             grace_period=backend.scripts.logging_utils.
             CLOUD_FLUSH_GRACE_PERIOD_S,
         )
+
+
+def test_get_script_logger_returns_package_child() -> None:
+    """Verify get_script_logger returns a logger under backend.scripts."""
+    logger = backend.scripts.logging_utils.get_script_logger("game_utils")
+    assert logger.name == "backend.scripts.game_utils"
+
+
+def test_main_execution_routes_info_logs_to_package_handlers(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify running a script as __main__ emits INFO and ERROR logs via package handlers."""
+    monkeypatch.setattr(sys, "argv",
+                        ["game_utils.py", "--rollover", "--dry-run"])
+    monkeypatch.delitem(sys.modules,
+                        "backend.scripts.game_utils",
+                        raising=False)
+
+    @contextlib.contextmanager
+    def _fake_db_session(
+        _config_path: str,
+    ) -> collections.abc.Iterator[tuple[unittest.mock.MagicMock,
+                                        unittest.mock.MagicMock]]:
+        mock_conn = unittest.mock.MagicMock()
+        mock_cursor = unittest.mock.MagicMock()
+        mock_cursor.fetchall.return_value = []
+        yield mock_conn, mock_cursor
+
+    with unittest.mock.patch(
+            "backend.scripts.db_utils.db_session",
+            side_effect=_fake_db_session,
+            autospec=True,
+    ):
+        with pytest.raises(SystemExit) as exc_info:
+            runpy.run_module("backend.scripts.game_utils", run_name="__main__")
+
+    assert exc_info.value.code == 1
+    captured_err = capsys.readouterr().err
+    assert (
+        "INFO [backend.scripts.game_utils] GEODASHING MONTHLY TURNOVER ORCHESTRATOR"
+        in captured_err)
+    assert "ERROR [backend.scripts.game_utils] Game utility failed:" in captured_err
+
+
+def test_cli_scripts_use_explicit_script_logger() -> None:
+    """Verify every CLI script binds its module logger via get_script_logger."""
+    scripts_dir = (pathlib.Path(
+        backend.scripts.logging_utils.__file__).resolve().parent)
+    cli_scripts = (
+        "game_utils.py",
+        "generate_game.py",
+        "generate_summary.py",
+        "prepare_roads.py",
+        "prepare_water.py",
+        "reroll_dashpoint.py",
+        "seed_major_cities.py",
+    )
+    for filename in cli_scripts:
+        source = (scripts_dir / filename).read_text(encoding="utf-8")
+        assert "logging.getLogger(__name__)" not in source
+        assert "get_script_logger(" in source

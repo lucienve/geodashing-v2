@@ -10,7 +10,6 @@ dashpoint rerolling.
 """
 
 import argparse
-import logging
 import os
 import shutil
 import sqlite3
@@ -32,7 +31,7 @@ import backend.scripts.logging_utils
 import backend.scripts.prepare_roads
 import backend.scripts.road_proximity
 
-LOGGER = logging.getLogger(__name__)
+LOGGER = backend.scripts.logging_utils.get_script_logger("prepare_water")
 
 DEFAULT_WATER_GPKG_PATH = 'data/world_osm_water.gpkg'
 DEFAULT_GCS_BUCKET = 'geodashing-v2-map-data'

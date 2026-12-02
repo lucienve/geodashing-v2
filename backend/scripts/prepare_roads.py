@@ -3,7 +3,6 @@
 import argparse
 import configparser
 import datetime
-import logging
 import os
 import shutil
 import subprocess
@@ -18,7 +17,7 @@ import google.oauth2.service_account
 
 import backend.scripts.logging_utils
 
-LOGGER = logging.getLogger(__name__)
+LOGGER = backend.scripts.logging_utils.get_script_logger("prepare_roads")
 
 DEFAULT_ROADS_GPKG_PATH: str = 'data/world_drivable_roads.gpkg'
 DEFAULT_MAP_BUCKET_NAME: str = 'geodashing-v2-map-data'

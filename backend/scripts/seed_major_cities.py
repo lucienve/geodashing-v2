@@ -1,6 +1,5 @@
 """Seed major cities into the database."""
 
-import logging
 import os
 import sys
 
@@ -9,7 +8,7 @@ import mysql.connector
 import backend.scripts.db_utils
 import backend.scripts.logging_utils
 
-LOGGER = logging.getLogger(__name__)
+LOGGER = backend.scripts.logging_utils.get_script_logger("seed_major_cities")
 
 
 def load_admin1_codes(filepath: str) -> dict[str, str]:

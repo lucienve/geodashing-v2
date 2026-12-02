@@ -274,6 +274,16 @@ def shutdown_logging() -> None:
     _detach_managed_handlers()
 
 
+def get_script_logger(script_name: str) -> logging.Logger:
+    """Returns the logger scoped under `backend.scripts.<script_name>`.
+
+    Using an explicit script name instead of `__name__` ensures log records
+    still route through `backend.scripts` handlers when a script is executed
+    as `__main__`.
+    """
+    return logging.getLogger(f"{PACKAGE_LOGGER_NAME}.{script_name}")
+
+
 def configure_script_logging(
     script_name: str,
     config_path: str | None = None,
@@ -317,7 +327,7 @@ def configure_script_logging(
     package_logger.addHandler(console_handler)
     _STATE.managed_handlers.append(console_handler)
 
-    script_logger = logging.getLogger(f"{PACKAGE_LOGGER_NAME}.{script_name}")
+    script_logger = get_script_logger(script_name)
 
     if not _is_cloud_logging_disabled():
         cloud_handler = _create_cloud_handler(

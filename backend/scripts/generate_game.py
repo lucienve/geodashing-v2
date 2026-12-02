@@ -5,7 +5,6 @@ import calendar
 import datetime
 import itertools
 import json
-import logging
 import math
 import os
 import sys
@@ -25,7 +24,7 @@ import backend.scripts.prepare_roads
 import backend.scripts.prepare_water
 import backend.scripts.road_proximity
 
-LOGGER = logging.getLogger(__name__)
+LOGGER = backend.scripts.logging_utils.get_script_logger("generate_game")
 
 EARTH_RADIUS_KM: float = 6371.0088
 DEFAULT_GRID_SIZE_KM: float = 60.05

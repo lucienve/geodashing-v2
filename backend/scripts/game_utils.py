@@ -9,7 +9,6 @@ import email.mime.multipart
 import email.mime.text
 import html.parser
 import json
-import logging
 import os
 import re
 import sys
@@ -30,7 +29,7 @@ import backend.scripts.generate_game
 import backend.scripts.logging_utils
 import backend.scripts.prepare_water
 
-LOGGER = logging.getLogger(__name__)
+LOGGER = backend.scripts.logging_utils.get_script_logger("game_utils")
 
 
 class HTMLFragmentValidator(html.parser.HTMLParser):

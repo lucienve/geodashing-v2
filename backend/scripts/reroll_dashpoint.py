@@ -17,7 +17,7 @@ import backend.scripts.logging_utils
 import backend.scripts.prepare_water
 import backend.scripts.road_proximity
 
-LOGGER = logging.getLogger(__name__)
+LOGGER = backend.scripts.logging_utils.get_script_logger("reroll_dashpoint")
 
 # Mean radius of the Earth in kilometers
 EARTH_RADIUS_KM: float = 6371.0
