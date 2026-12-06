@@ -28,11 +28,11 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.65.1",
-    "eslint": "^10.15.0",
-    "eslint-plugin-jsdoc": "^65.5.5",
-    "globals": "^17.14.0",
-    "lighthouse": "^13.6.0",
+    "@playwright/test": "^1.65.2",
+    "eslint": "^10.16.0",
+    "eslint-plugin-jsdoc": "^65.6.3",
+    "globals": "^17.15.0",
+    "lighthouse": "^13.7.0",
     "markdownlint-cli2": "^0.24.2",
     "playwright-lighthouse": "^4.0.0",
     "prettier": "^3.10.1"
