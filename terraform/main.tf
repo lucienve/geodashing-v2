@@ -459,8 +459,8 @@ resource "google_monitoring_alert_policy" "php_apache_errors" {
           )
           OR textPayload =~ "PHP (Notice|Deprecated|Warning|Fatal error|Parse error|Uncaught)"
         )
-        AND NOT jsonPayload.message =~ "(AH01630|AH01276|AH10244|AH02042|AH02032|AH00126|not found or unable to stat|GoogleGroupService: \\S+ (is already a member of|is not in)|APP_ENV=testing:)"
-        AND NOT textPayload =~ "(AH01630|AH01276|AH10244|AH02042|AH02032|AH00126|not found or unable to stat|GoogleGroupService: \\S+ (is already a member of|is not in)|APP_ENV=testing:)"
+        AND NOT jsonPayload.message =~ "(AH01630|AH01276|AH10244|AH02042|AH02032|AH00126|AH00135|not found or unable to stat|GoogleGroupService: \\S+ (is already a member of|is not in)|APP_ENV=testing:)"
+        AND NOT textPayload =~ "(AH01630|AH01276|AH10244|AH02042|AH02032|AH00126|AH00135|not found or unable to stat|GoogleGroupService: \\S+ (is already a member of|is not in)|APP_ENV=testing:)"
       EOT
       )
 
@@ -515,6 +515,7 @@ resource "google_monitoring_alert_policy" "http_5xx_responses" {
       filter = trimspace(<<-EOT
         logName =~ "^projects/[^/]+/logs/geodashing_access$"
         AND httpRequest.status >= 500
+        AND httpRequest.status != 501
       EOT
       )
 

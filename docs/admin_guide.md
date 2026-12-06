@@ -654,11 +654,12 @@ email configured via `alert_notification_email` in
      `PHP Notice`, `PHP Deprecated`, `PHP Warning`, and fatal/parse errors), and
      unparsed `textPayload` PHP error lines.
    - Excludes known internet scanner traffic (`AH01630`, `AH01276`, `AH10244`,
-     `AH02042`, `AH02032`, `AH00126`, `not found or unable to stat`) and benign
-     `GoogleGroupService` idempotency or `APP_ENV=testing:` messages.
+     `AH02042`, `AH02032`, `AH00126`, `AH00135`, `not found or unable to stat`)
+     and benign `GoogleGroupService` idempotency or `APP_ENV=testing:` messages.
 3. **`Geodashing Apache HTTP 5xx Responses`** (`http_5xx_responses`, severity
    `ERROR`, 3600s rate limit, 12h auto-close):
-   - Matches `geodashing_access` entries where `httpRequest.status >= 500`.
+   - Matches `geodashing_access` entries where `httpRequest.status >= 500`,
+     excluding HTTP 501 (`httpRequest.status != 501`).
 
 #### Deploying Terraform Alerting Changes
 
