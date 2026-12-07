@@ -3159,3 +3159,48 @@ geographic games where they are tasked with reaching randomly generated
   - Updated Step 5 of [`docs/admin_guide.md`](admin_guide.md) with Terraform
     alerting documentation, cross-project overlap guidance for `lucien-vm-1`,
     and operational caveats.
+
+### 113. Search Indexing, Sitemap Modernization, Deep-Link Rendering & GA4 Host Hygiene
+
+- **Crawling & Canonical Host Consolidation**:
+  - Updated [`public/robots.txt`](../public/robots.txt) to allow search engine
+    renderers to fetch `/templates/`, public read-only `/api/` endpoints, and
+    `/api/auth.php`, while keeping write, export, and mock endpoints disallowed.
+  - Updated [`public/.htaccess`](../public/.htaccess) with a `301` redirect from
+    apex `geodashing.org` to `https://www.geodashing.org` and
+    `Header always set X-Robots-Tag "noindex"` scoped via `%{THE_REQUEST}` to
+    `/api/*` and `/templates/*` so raw fragments and JSON are never indexed
+    directly while `/sitemap.xml` remains indexable.
+- **Google-Aligned XML Sitemap**:
+  - Updated [`public/api/sitemap.php`](../public/api/sitemap.php) to
+    canonicalize production `baseUrl` to `https://www.geodashing.org` while
+    preserving dynamic host URLs for local and E2E environments.
+  - Updated
+    [`backend/services/SitemapService.php`](../backend/services/SitemapService.php)
+    to omit ignored `<changefreq>` and `<priority>` tags, emit valid ISO 8601
+    UTC `<lastmod>` timestamps (`formatLastMod()`) derived from approved visit
+    logs (`getLoggedDashpoints()`) and game end times
+    (`getGamesWithSummaries()`), and omit `<lastmod>` for static views and
+    empty, invalid, or future timestamps, with updated PHPUnit coverage in
+    [`backend/tests/SitemapServiceTest.php`](../backend/tests/SitemapServiceTest.php).
+- **SPA Deep-Link Rendering, Dynamic Metadata & GA4 Hygiene**:
+  - Updated [`public/js/app.js`](../public/js/app.js),
+    [`public/js/controllers.js`](../public/js/controllers.js), and
+    [`public/js/map.js`](../public/js/map.js) to track
+    `window.currentResolvedRoute` and `window.currentTrackedPath`, fixing the
+    stale-route guard that discarded visit-log payloads on `/?dashpoint=...`
+    links, adding `/?profile=...` deep-link and canonical support, guarding
+    async metadata/modal transitions, replacing blocking `alert()` calls on
+    summary load failures with an inline `#summary-error-notice`, and updating
+    `document.title` and `<meta name="description">` dynamically per route.
+  - Updated [`public/index.html`](../public/index.html) with `<link>` tags for
+    the existing PNG favicons, Apple touch icon, and `site.webmanifest`.
+  - Updated [`public/js/analytics.js`](../public/js/analytics.js) to restrict
+    `gtag/js` injection to production hostnames (`www.geodashing.org` and
+    `geodashing.org`) and record `window.currentTrackedPath` on consent grant.
+- **E2E Regression Coverage**:
+  - Enabled `AllowOverride All` in [`e2e/Dockerfile`](../e2e/Dockerfile) for
+    `.htaccess` parity in the Apache E2E container and added
+    [`e2e/seo.spec.js`](../e2e/seo.spec.js) covering `robots.txt`,
+    `X-Robots-Tag`, `sitemap.xml`, `/?dashpoint=...`, `/?summary=...`,
+    `/?profile=...`, and `localhost` GA4 suppression.

@@ -20,3 +20,8 @@ RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.
 # Reconfigure Apache to listen on port 8081
 RUN sed -i 's/Listen 80/Listen 8081/' /etc/apache2/ports.conf
 RUN sed -i 's/<VirtualHost \*:80>/<VirtualHost \*:8081>/' /etc/apache2/sites-available/000-default.conf
+
+# Allow public/.htaccess rules (rewrites, headers) in E2E parity with production
+RUN printf '<Directory /var/www/html/public>\n    AllowOverride All\n</Directory>\n' \
+    > /etc/apache2/conf-available/geodashing-override.conf \
+    && a2enconf geodashing-override
