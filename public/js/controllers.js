@@ -536,19 +536,50 @@ document.addEventListener('routeLoaded', (e) => {
     const visitsContainer = document.getElementById('dp-visits-container');
     const btnLog = document.getElementById('btn-goto-report');
 
+    const isDashpointRouteActive = () => {
+      const activeRoute = window.currentResolvedRoute || window.location.hash;
+      if (!activeRoute.startsWith('#dashpoint') || !activeRoute.includes('?')) {
+        return false;
+      }
+      const params = new URLSearchParams(activeRoute.split('?')[1]);
+      return params.get('id') === dpId;
+    };
+
     // The Button Controller logic is executed exclusively post-fetch to allow spatial ownership diffing
 
     // Poll the backend.
-    fetch(`api/dashpoint.php?id=${dpId}`)
+    fetch(`api/dashpoint.php?id=${encodeURIComponent(dpId)}`)
       .then((res) => res.json())
       .then((json) => {
         // Discard stale response if route changed while fetch was in-flight
-        if (window.location.hash !== `#dashpoint?id=${dpId}`) {
+        if (!isDashpointRouteActive()) {
           return;
         }
 
         if (json.status === 'success') {
           const dp = json.data;
+
+          if (typeof window.updatePageMetadata === 'function') {
+            const visits = Array.isArray(dp.visits) ? dp.visits : [];
+            const visitLabel = visits.length === 1 ? 'Visit' : 'Visits';
+            const coordSummary = `Dashpoint ${dp.id} at ${dp.lat.toFixed(5)}, ${dp.lon.toFixed(5)} (${visits.length} ${visitLabel.toLowerCase()}).`;
+            let noteExcerpt = '';
+            if (visits.length > 0 && visits[0].notes) {
+              const cleaned = String(visits[0].notes)
+                .replace(/\s+/g, ' ')
+                .trim();
+              if (cleaned) {
+                noteExcerpt =
+                  cleaned.length > 100
+                    ? ` ${cleaned.slice(0, 97)}...`
+                    : ` ${cleaned}`;
+              }
+            }
+            window.updatePageMetadata(
+              `${dp.id} Dashpoint (${visits.length} ${visitLabel}) | Geodashing V2`,
+              `${coordSummary}${noteExcerpt}`.slice(0, 160),
+            );
+          }
 
           // Switch global context if necessary to ensure map rendering aligns with the dashpoint's game
           if (
@@ -641,7 +672,7 @@ document.addEventListener('routeLoaded', (e) => {
               btnLog.classList.add('d-none');
             } else {
               sessionPromise.then((res) => {
-                if (window.location.hash !== `#dashpoint?id=${dpId}`) return;
+                if (!isDashpointRouteActive()) return;
                 if (res.status === 'success') {
                   // 1. Scan the Ledger for an exact Username match proving log ownership
                   const userOwnedVisit = dp.visits.find(
@@ -685,7 +716,7 @@ document.addEventListener('routeLoaded', (e) => {
 
           if (rerollContainer) {
             sessionPromise.then((res) => {
-              if (window.location.hash !== `#dashpoint?id=${dpId}`) return;
+              if (!isDashpointRouteActive()) return;
               if (
                 res.status === 'success' &&
                 res.reroll_enabled &&
@@ -817,7 +848,7 @@ document.addEventListener('routeLoaded', (e) => {
 
           if (tagContainer) {
             sessionPromise.then((res) => {
-              if (window.location.hash !== `#dashpoint?id=${dpId}`) return;
+              if (!isDashpointRouteActive()) return;
               if (res.status === 'success') {
                 tagContainer.classList.remove('d-none');
 
@@ -1014,7 +1045,7 @@ document.addEventListener('routeLoaded', (e) => {
 
           // Render visit logs from the API response once session state settles
           sessionPromise.then((sessionRes) => {
-            if (window.location.hash !== `#dashpoint?id=${dpId}`) return;
+            if (!isDashpointRouteActive()) return;
 
             const isLoggedIn = Boolean(
               sessionRes && sessionRes.status === 'success',
@@ -2256,8 +2287,20 @@ document.addEventListener('routeLoaded', (e) => {
       return;
     }
 
+    const isProfileRouteActive = () => {
+      const activeRoute = window.currentResolvedRoute || window.location.hash;
+      if (!activeRoute.startsWith('#profile') || !activeRoute.includes('?')) {
+        return false;
+      }
+      const params = new URLSearchParams(activeRoute.split('?')[1]);
+      return params.get('username') === profileUsername;
+    };
+
     API.getProfile(profileUsername)
       .then((json) => {
+        if (!document.body.contains(container) || !isProfileRouteActive()) {
+          return;
+        }
         if (json.status !== 'success') {
           container.innerHTML = `<div class="alert alert-error">[-] Error loading profile data.</div>`;
           return;
@@ -2272,6 +2315,13 @@ document.addEventListener('routeLoaded', (e) => {
           totalFinds = data.games.reduce(
             (acc, g) => acc + (g.visits ? g.visits.length : 0),
             0,
+          );
+        }
+
+        if (typeof window.updatePageMetadata === 'function') {
+          window.updatePageMetadata(
+            `${u.username} — Player Profile | Geodashing V2`,
+            `Geodashing profile for ${u.username}: ${u.lifetime_score} points across ${totalFinds} logged dashpoints.`,
           );
         }
 
@@ -2928,6 +2978,11 @@ document.addEventListener('routeLoaded', (e) => {
   // ==========================================================
   if (route.startsWith('#leaderboard')) {
     const initLeaderboard = () => {
+      const activeLeaderboardRoute =
+        window.currentResolvedRoute || window.location.hash;
+      if (!activeLeaderboardRoute.startsWith('#leaderboard')) {
+        return;
+      }
       const tbody = document.getElementById('leaderboard-tbody');
       if (tbody) {
         let gameId = null;
@@ -2950,12 +3005,23 @@ document.addEventListener('routeLoaded', (e) => {
         }
 
         let ldParams = null;
+        let leaderboardTitle = 'Leaderboard | Geodashing V2';
+        let leaderboardDesc =
+          'View monthly player rankings, scores, and end-of-game summaries for Geodashing V2.';
         if (window.currentGameContext && window.currentGameContext.id) {
           ldParams = window.currentGameContext.id;
           const cycleTitle = document.getElementById('leaderboard-cycle-title');
           if (cycleTitle && window.currentGameContext.title) {
             cycleTitle.innerText = `${window.currentGameContext.monthYear} - Game ${window.currentGameContext.id}: ${window.currentGameContext.title}`;
           }
+          const titleSuffix = window.currentGameContext.title
+            ? `: ${window.currentGameContext.title}`
+            : '';
+          leaderboardTitle = `Game ${window.currentGameContext.id} (${window.currentGameContext.monthYear}) Leaderboard | Geodashing V2`;
+          leaderboardDesc = `Player rankings and dashpoint scores for Geodashing Game ${window.currentGameContext.id}${titleSuffix} (${window.currentGameContext.monthYear}).`;
+        }
+        if (typeof window.updatePageMetadata === 'function') {
+          window.updatePageMetadata(leaderboardTitle, leaderboardDesc);
         }
 
         // Setup Stepper Buttons (◀ Previous Game, ▶ Next Game) and Active Game shortcut
@@ -3076,6 +3142,21 @@ document.addEventListener('routeLoaded', (e) => {
         const btnViewSummary = document.getElementById('btn-view-summary');
 
         if (summaryContainer && btnViewSummary) {
+          const setSummaryError = (message) => {
+            let errEl = document.getElementById('summary-error-notice');
+            if (!message) {
+              if (errEl) errEl.remove();
+              return;
+            }
+            if (!errEl) {
+              errEl = document.createElement('div');
+              errEl.id = 'summary-error-notice';
+              errEl.className = 'alert alert-error';
+              summaryContainer.appendChild(errEl);
+            }
+            errEl.textContent = message;
+          };
+
           if (
             window.currentGameContext &&
             window.currentGameContext.has_summary
@@ -3083,21 +3164,61 @@ document.addEventListener('routeLoaded', (e) => {
             summaryContainer.classList.remove('d-none');
 
             btnViewSummary.addEventListener('click', async () => {
+              const requestedGameId = window.currentGameContext
+                ? window.currentGameContext.id
+                : null;
               const originalText = btnViewSummary.innerHTML;
               btnViewSummary.disabled = true;
               btnViewSummary.innerText = 'LOADING SUMMARY...';
+              setSummaryError(null);
 
               try {
                 const res = await fetch(
-                  `api/summary.php?game_id=${window.currentGameContext.id}`,
+                  `api/summary.php?game_id=${requestedGameId}`,
                 );
+                if (!res.ok) {
+                  throw new Error(`HTTP ${res.status}`);
+                }
                 const data = await res.json();
 
+                const activeRoute =
+                  window.currentResolvedRoute || window.location.hash;
+                if (
+                  !document.body.contains(btnViewSummary) ||
+                  !activeRoute.startsWith('#leaderboard') ||
+                  !window.currentGameContext ||
+                  window.currentGameContext.id !== requestedGameId
+                ) {
+                  return;
+                }
+
                 if (data.status === 'success' && data.summary) {
+                  const existingOverlay = document.getElementById(
+                    'summary-modal-overlay',
+                  );
+                  if (existingOverlay) {
+                    existingOverlay.remove();
+                  }
+
                   // Dynamic Creation of the Glassmorphic Modal Overlay
                   const overlay = document.createElement('div');
                   overlay.className = 'modal-overlay';
                   overlay.id = 'summary-modal-overlay';
+
+                  const closeSummaryModal = () => {
+                    overlay.remove();
+                    const activeRoute =
+                      window.currentResolvedRoute || window.location.hash;
+                    if (
+                      activeRoute.startsWith('#leaderboard') &&
+                      typeof window.updatePageMetadata === 'function'
+                    ) {
+                      window.updatePageMetadata(
+                        leaderboardTitle,
+                        leaderboardDesc,
+                      );
+                    }
+                  };
 
                   const content = document.createElement('div');
                   content.className = 'modal-content';
@@ -3105,7 +3226,7 @@ document.addEventListener('routeLoaded', (e) => {
                   const close = document.createElement('div');
                   close.className = 'modal-close';
                   close.innerHTML = '&times;';
-                  close.addEventListener('click', () => overlay.remove());
+                  close.addEventListener('click', closeSummaryModal);
 
                   const title = document.createElement('h2');
                   title.innerText = `${window.currentGameContext.monthYear} Game Summary`;
@@ -3121,26 +3242,45 @@ document.addEventListener('routeLoaded', (e) => {
 
                   document.body.appendChild(overlay);
 
+                  if (typeof window.updatePageMetadata === 'function') {
+                    const plainSummary = (richDiv.textContent || '')
+                      .replace(/\s+/g, ' ')
+                      .trim();
+                    const summaryDesc = plainSummary
+                      ? plainSummary.length > 155
+                        ? `${plainSummary.slice(0, 152)}...`
+                        : plainSummary
+                      : `End-of-game summary for Geodashing Game ${window.currentGameContext.id}.`;
+                    window.updatePageMetadata(
+                      `${window.currentGameContext.monthYear} Game ${window.currentGameContext.id} Summary | Geodashing V2`,
+                      summaryDesc,
+                    );
+                  }
+
                   // Close on click outside modal content
                   overlay.addEventListener('click', (e) => {
                     if (e.target === overlay) {
-                      overlay.remove();
+                      closeSummaryModal();
                     }
                   });
                 } else {
-                  alert(
+                  setSummaryError(
                     'Failed to load summary: ' +
                       (data.message || 'Unknown error'),
                   );
                 }
               } catch (err) {
                 console.error('Summary Fetch Error:', err);
-                alert(
-                  'Failed to load summary due to network or server failure.',
-                );
+                if (document.body.contains(btnViewSummary)) {
+                  setSummaryError(
+                    'Failed to load summary due to network or server failure.',
+                  );
+                }
               } finally {
-                btnViewSummary.disabled = false;
-                btnViewSummary.innerHTML = originalText;
+                if (document.body.contains(btnViewSummary)) {
+                  btnViewSummary.disabled = false;
+                  btnViewSummary.innerHTML = originalText;
+                }
               }
             });
 

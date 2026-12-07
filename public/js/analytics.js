@@ -4,6 +4,8 @@
  * Implements GA4 securely adhering strictly to standard privacy regulations.
  */
 
+const PRODUCTION_ANALYTICS_HOSTS = ['www.geodashing.org', 'geodashing.org'];
+
 window.dataLayer = window.dataLayer || [];
 
 /**
@@ -20,6 +22,9 @@ window.initAnalyticsConfig = function () {
   const consent = localStorage.getItem('ga_consent');
 
   if (consent === 'granted') {
+    if (window.analyticsLoaded) return;
+    if (!PRODUCTION_ANALYTICS_HOSTS.includes(window.location.hostname)) return;
+
     // Boot the GA4 tracking pipeline
     const script = document.createElement('script');
     script.src = 'https://www.googletagmanager.com/gtag/js?id=G-RSCKJ16QXT';
@@ -50,7 +55,12 @@ function acceptCookies() {
 
   // Explicitly record the active view immediately since the boot sequence missed it
   if (window.trackPageview) {
-    window.trackPageview(window.location.hash || '#home');
+    window.trackPageview(
+      window.currentTrackedPath ||
+        window.currentResolvedRoute ||
+        window.location.hash ||
+        '#home',
+    );
   }
 }
 

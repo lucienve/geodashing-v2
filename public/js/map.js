@@ -178,7 +178,8 @@ window.initMap = function () {
 
     // Center map initially, unless the user is explicitly deep-linked to a dashpoint
     geoProvider.getCurrentPosition((position) => {
-      if (!window.location.hash.startsWith('#dashpoint')) {
+      const activeRoute = window.currentResolvedRoute || window.location.hash;
+      if (!activeRoute.startsWith('#dashpoint')) {
         map.setCenter({
           lat: position.coords.latitude,
           lng: position.coords.longitude,
@@ -197,7 +198,9 @@ window.initMap = function () {
 
     const startLocationWatch = (mode = 'high') => {
       // Check if map route is active (hash is empty or #home)
-      const hash = window.location.hash.split('?')[0];
+      const hash = (window.currentResolvedRoute || window.location.hash).split(
+        '?',
+      )[0];
       if (hash !== '' && hash !== '#home') {
         return;
       }
@@ -256,7 +259,9 @@ window.initMap = function () {
           }
 
           // If template overlay is active, hide HUD and clear radar line
-          const currentHash = window.location.hash.split('?')[0];
+          const currentHash = (
+            window.currentResolvedRoute || window.location.hash
+          ).split('?')[0];
           if (currentHash !== '' && currentHash !== '#home') {
             hideRadarHUD();
             return;

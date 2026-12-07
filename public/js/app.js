@@ -46,6 +46,34 @@ window.escapeHTML = function (str) {
     .replace(/'/g, '&#039;');
 };
 
+const DEFAULT_PAGE_TITLE = 'Geodashing V2 | The Global GPS Challenge';
+const DEFAULT_META_DESCRIPTION =
+  'A fun location-based scavenger hunt using randomized global dashpoints to explore the world.';
+
+/**
+ * Updates document.title and the meta description tag with non-empty fallbacks.
+ * @param {string} [title] Desired document title.
+ * @param {string} [description] Desired meta description text.
+ */
+window.updatePageMetadata = function (title, description) {
+  const resolvedTitle =
+    title && String(title).trim() ? String(title).trim() : DEFAULT_PAGE_TITLE;
+  const resolvedDesc =
+    description && String(description).trim()
+      ? String(description).trim()
+      : DEFAULT_META_DESCRIPTION;
+
+  document.title = resolvedTitle;
+
+  let metaDesc = document.querySelector('meta[name="description"]');
+  if (!metaDesc) {
+    metaDesc = document.createElement('meta');
+    metaDesc.name = 'description';
+    document.head.appendChild(metaDesc);
+  }
+  metaDesc.setAttribute('content', resolvedDesc);
+};
+
 /**
  * Initializes global application state and upload size defaults.
  */
@@ -224,8 +252,11 @@ function initRouting() {
   window.loadRoute = async function () {
     closeMobileDrawer();
 
-    if (typeof window.updateGameContextBanner === 'function') {
-      window.updateGameContextBanner();
+    const existingSummaryModal = document.getElementById(
+      'summary-modal-overlay',
+    );
+    if (existingSummaryModal) {
+      existingSummaryModal.remove();
     }
 
     let fullHash = window.location.hash;
@@ -245,17 +276,39 @@ function initRouting() {
 
     // SEO-friendly Query Parameter Fallback for indexing
     const urlParams = new URLSearchParams(window.location.search);
+    let trackedPath = null;
     if (!fullHash && urlParams.has('dashpoint')) {
-      fullHash = `#dashpoint?id=${urlParams.get('dashpoint')}`;
+      const dpParam = (urlParams.get('dashpoint') || '').trim();
+      fullHash = dpParam
+        ? `#dashpoint?id=${encodeURIComponent(dpParam)}`
+        : '#home';
     } else if (!fullHash && urlParams.has('summary')) {
-      fullHash = '#leaderboard';
-      window.autoOpenSummaryId = parseInt(urlParams.get('summary'), 10);
+      const summaryId = parseInt(urlParams.get('summary'), 10);
+      if (!Number.isNaN(summaryId) && summaryId > 0) {
+        fullHash = `#leaderboard?game=${summaryId}`;
+        window.autoOpenSummaryId = summaryId;
+        trackedPath = `#summary?game=${summaryId}`;
+      } else {
+        fullHash = '#leaderboard';
+      }
     } else if (!fullHash && urlParams.has('game')) {
-      fullHash = `#leaderboard?game=${urlParams.get('game')}`;
+      fullHash = `#leaderboard?game=${encodeURIComponent(urlParams.get('game'))}`;
+    } else if (!fullHash && urlParams.has('profile')) {
+      const profileParam = (urlParams.get('profile') || '').trim();
+      fullHash = profileParam
+        ? `#profile?username=${encodeURIComponent(profileParam)}`
+        : '#home';
     } else if (!fullHash && urlParams.has('page')) {
       fullHash = `#${urlParams.get('page')}`;
     } else if (!fullHash) {
       fullHash = '#home';
+    }
+
+    window.currentResolvedRoute = fullHash;
+    window.currentTrackedPath = trackedPath || fullHash;
+
+    if (typeof window.updateGameContextBanner === 'function') {
+      window.updateGameContextBanner();
     }
 
     // Dynamically maintain the Canonical URL for Search Engines
@@ -268,8 +321,17 @@ function initRouting() {
     }
 
     if (fullHash.startsWith('#dashpoint?id=')) {
-      const dpId = fullHash.split('?id=')[1];
-      canonicalTag.href = `https://www.geodashing.org/?dashpoint=${dpId}`;
+      const hashParams = new URLSearchParams(fullHash.split('?')[1]);
+      const dpId = hashParams.get('id');
+      canonicalTag.href = dpId
+        ? `https://www.geodashing.org/?dashpoint=${encodeURIComponent(dpId)}`
+        : `https://www.geodashing.org/`;
+    } else if (fullHash.startsWith('#profile?username=')) {
+      const hashParams = new URLSearchParams(fullHash.split('?')[1]);
+      const username = hashParams.get('username');
+      canonicalTag.href = username
+        ? `https://www.geodashing.org/?profile=${encodeURIComponent(username)}`
+        : `https://www.geodashing.org/`;
     } else if (fullHash.startsWith('#leaderboard')) {
       if (
         window.autoOpenSummaryId ||
@@ -298,8 +360,79 @@ function initRouting() {
       canonicalTag.href = `https://www.geodashing.org/`;
     }
 
+    const baseHash = fullHash.split('?')[0];
+    if (baseHash === '#about') {
+      window.updatePageMetadata(
+        'About Geodashing V2 | The Global GPS Challenge',
+        'Learn about Geodashing, the global GPS location-based scavenger hunt and outdoor sport revived as Geodashing V2.',
+      );
+    } else if (baseHash === '#how-to') {
+      window.updatePageMetadata(
+        'How to Play | Geodashing V2',
+        'Rules, GPS proximity scoring, safety guidelines, and instructions for playing Geodashing V2.',
+      );
+    } else if (baseHash === '#contact') {
+      window.updatePageMetadata(
+        'Contact | Geodashing V2',
+        'Get in touch with the Geodashing V2 administrators and community.',
+      );
+    } else if (baseHash === '#leaderboard') {
+      window.updatePageMetadata(
+        'Leaderboard | Geodashing V2',
+        'View monthly player rankings, scores, and end-of-game summaries for Geodashing V2.',
+      );
+    } else if (baseHash === '#dashpoint') {
+      const dpParams = fullHash.includes('?')
+        ? new URLSearchParams(fullHash.split('?')[1])
+        : null;
+      const dpLabel = dpParams ? dpParams.get('id') : '';
+      window.updatePageMetadata(
+        dpLabel
+          ? `${dpLabel} Dashpoint | Geodashing V2`
+          : 'Dashpoint | Geodashing V2',
+        dpLabel
+          ? `View coordinates, history, and player visit logs for Geodashing dashpoint ${dpLabel}.`
+          : DEFAULT_META_DESCRIPTION,
+      );
+    } else if (baseHash === '#profile') {
+      const profParams = fullHash.includes('?')
+        ? new URLSearchParams(fullHash.split('?')[1])
+        : null;
+      const profUser = profParams ? profParams.get('username') : '';
+      window.updatePageMetadata(
+        profUser
+          ? `${profUser} — Player Profile | Geodashing V2`
+          : 'Player Profile | Geodashing V2',
+        profUser
+          ? `View Geodashing V2 player profile, lifetime score, and dashpoint visit logs for ${profUser}.`
+          : DEFAULT_META_DESCRIPTION,
+      );
+    } else if (baseHash === '#search') {
+      window.updatePageMetadata(
+        'Export Waypoints | Geodashing V2',
+        'Export Geodashing V2 dashpoints as GPX, LOC, or KML files for your GPS device.',
+      );
+    } else if (baseHash === '#login') {
+      window.updatePageMetadata(
+        'Player Login | Geodashing V2',
+        'Sign in or register a player account to log dashpoint visits in Geodashing V2.',
+      );
+    } else if (baseHash === '#report') {
+      window.updatePageMetadata(
+        'Log Dashpoint Visit | Geodashing V2',
+        'Submit a dashpoint visit log and photos in Geodashing V2.',
+      );
+    } else if (baseHash === '#edit') {
+      window.updatePageMetadata(
+        'Edit Visit Log | Geodashing V2',
+        'Update your submitted dashpoint visit log and photos in Geodashing V2.',
+      );
+    } else {
+      window.updatePageMetadata(DEFAULT_PAGE_TITLE, DEFAULT_META_DESCRIPTION);
+    }
+
     if (window.trackPageview) {
-      window.trackPageview(fullHash);
+      window.trackPageview(window.currentTrackedPath);
     }
 
     // Strip out query parameters so the route lookup handles `#dashpoint?id=123`
@@ -428,7 +561,8 @@ window.setGameContext = function (gameId, options = {}) {
   }
 
   if (triggerRouteUpdate) {
-    if (window.location.hash.startsWith('#leaderboard')) {
+    const activeRoute = window.currentResolvedRoute || window.location.hash;
+    if (activeRoute.startsWith('#leaderboard')) {
       const targetHash =
         window.activeGameId && game.id === window.activeGameId
           ? '#leaderboard'
@@ -436,15 +570,13 @@ window.setGameContext = function (gameId, options = {}) {
 
       if (window.location.hash !== targetHash) {
         window.location.hash = targetHash;
-      } else {
-        if (window.loadRoute) {
-          window.loadRoute();
-        }
+      } else if (window.loadRoute) {
+        window.loadRoute();
       }
     } else if (
-      window.location.hash === '' ||
-      window.location.hash === '#home' ||
-      window.location.hash.startsWith('#home?')
+      activeRoute === '' ||
+      activeRoute === '#home' ||
+      activeRoute.startsWith('#home?')
     ) {
       if (typeof window.refreshMapBounds === 'function') {
         window.refreshMapBounds();
@@ -842,10 +974,11 @@ window.updateGameContextBanner = function () {
   const banner = document.getElementById('game-context-banner');
   if (!banner) return;
 
+  const activeRoute = window.currentResolvedRoute || window.location.hash;
   const isHome =
-    window.location.hash === '' ||
-    window.location.hash === '#home' ||
-    window.location.hash.startsWith('#home?');
+    activeRoute === '' ||
+    activeRoute === '#home' ||
+    activeRoute.startsWith('#home?');
 
   if (
     !window.currentGameContext ||
