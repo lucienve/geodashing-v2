@@ -63,15 +63,15 @@ class SitemapService
         $this->addStaticUrls($xml);
 
         // Fetch and add logged Dashpoints dynamically
-        $dashpoints = $this->getLoggedDashpointIds();
-        foreach ($dashpoints as $dpId) {
-            $this->addUrl($xml, $this->baseUrl . "/?dashpoint=" . urlencode($dpId), 'weekly', '0.6');
+        $dashpoints = $this->getLoggedDashpoints();
+        foreach ($dashpoints as $dp) {
+            $this->addUrl($xml, $this->baseUrl . "/?dashpoint=" . urlencode($dp['id']), $dp['lastmod']);
         }
 
         // Fetch and add Games with Summaries dynamically for SEO
         $gamesWithSummaries = $this->getGamesWithSummaries();
-        foreach ($gamesWithSummaries as $gameId) {
-            $this->addUrl($xml, $this->baseUrl . "/?summary=" . (int)$gameId, 'monthly', '0.7');
+        foreach ($gamesWithSummaries as $game) {
+            $this->addUrl($xml, $this->baseUrl . "/?summary=" . (int) $game['id'], $game['lastmod']);
         }
 
         $xml->endElement(); // urlset
@@ -89,68 +89,110 @@ class SitemapService
     private function addStaticUrls(\XMLWriter $xml): void
     {
         // Core roots
-        $this->addUrl($xml, $this->baseUrl . "/", 'daily', '1.0');
+        $this->addUrl($xml, $this->baseUrl . "/");
 
         // Deep link equivalents for indexing the SPA states if Googlebot follows them
         // Note: To Googlebot these are query params, but we route them via hash.
         // We only explicitly output the query param fallback links to guarantee indexing.
-        $this->addUrl($xml, $this->baseUrl . "/?page=about", 'monthly', '0.8');
-        $this->addUrl($xml, $this->baseUrl . "/?page=how-to", 'monthly', '0.8');
-        $this->addUrl($xml, $this->baseUrl . "/?page=contact", 'monthly', '0.5');
+        $this->addUrl($xml, $this->baseUrl . "/?page=about");
+        $this->addUrl($xml, $this->baseUrl . "/?page=how-to");
+        $this->addUrl($xml, $this->baseUrl . "/?page=contact");
     }
 
     /**
      * Injects a standard <url> block into the XML tree.
      *
-     * @param \XMLWriter $xml        XMLWriter instance.
-     * @param string     $loc        Target URL location.
-     * @param string     $changefreq Change frequency hint.
-     * @param string     $priority   Relative priority value.
+     * @param \XMLWriter  $xml     XMLWriter instance.
+     * @param string      $loc     Target URL location.
+     * @param ?string     $lastmod Optional raw UTC timestamp for <lastmod>.
      * @return void
      */
-    private function addUrl(\XMLWriter $xml, string $loc, string $changefreq, string $priority): void
+    private function addUrl(\XMLWriter $xml, string $loc, ?string $lastmod = null): void
     {
         $xml->startElement('url');
         $xml->writeElement('loc', $loc);
-        $xml->writeElement('changefreq', $changefreq);
-        $xml->writeElement('priority', $priority);
+        $formattedLastMod = $this->formatLastMod($lastmod);
+        if ($formattedLastMod !== null) {
+            $xml->writeElement('lastmod', $formattedLastMod);
+        }
         $xml->endElement();
     }
 
     /**
-     * Retrieves all Dashpoint IDs that have at least one approved visit log.
+     * Parses a raw UTC MySQL DATETIME string and formats it as ISO 8601 UTC.
+     * Returns null for empty, invalid, or future timestamps.
      *
-     * @return array<int, string> Distinct dashpoint IDs ordered descending.
+     * @param ?string $rawTimestamp Raw database timestamp.
+     * @return ?string ISO 8601 UTC timestamp (Y-m-d\TH:i:s\Z) or null.
      */
-    public function getLoggedDashpointIds(): array
+    private function formatLastMod(?string $rawTimestamp): ?string
+    {
+        if ($rawTimestamp === null || trim($rawTimestamp) === '') {
+            return null;
+        }
+
+        try {
+            $utc = new \DateTimeZone('UTC');
+            $dt = new \DateTimeImmutable(trim($rawTimestamp), $utc);
+            $now = new \DateTimeImmutable('now', $utc);
+            if ($dt > $now) {
+                return null;
+            }
+            return $dt->setTimezone($utc)->format('Y-m-d\TH:i:s\Z');
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Retrieves all Dashpoints with at least one approved visit log and their latest modification timestamp.
+     *
+     * @return array<int, array{id: string, lastmod: ?string}> Distinct dashpoints ordered descending.
+     */
+    public function getLoggedDashpoints(): array
     {
         $stmt = $this->pdo->prepare("
-            SELECT DISTINCT d.id
+            SELECT d.id, MAX(COALESCE(v.edited_at, v.reported_time)) AS lastmod
             FROM dashpoints d
             INNER JOIN visits v ON d.id = v.dashpoint_id
             WHERE v.status = 'approved'
+            GROUP BY d.id
             ORDER BY d.id DESC
         ");
         $stmt->execute();
 
-        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        return array_map(
+            static fn(array $row): array => [
+                'id' => (string) $row['id'],
+                'lastmod' => isset($row['lastmod']) ? (string) $row['lastmod'] : null,
+            ],
+            $rows
+        );
     }
 
     /**
-     * Retrieves all Game IDs that have a populated summary.
+     * Retrieves all Game IDs that have a populated summary along with their end timestamp.
      *
-     * @return array<int, int|string> Array of game IDs.
+     * @return array<int, array{id: int, lastmod: ?string}> Array of game records.
      */
     public function getGamesWithSummaries(): array
     {
         $stmt = $this->pdo->prepare("
-            SELECT id
+            SELECT id, end_time AS lastmod
             FROM games
             WHERE summary IS NOT NULL AND summary != ''
             ORDER BY id DESC
         ");
         $stmt->execute();
 
-        return $stmt->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        return array_map(
+            static fn(array $row): array => [
+                'id' => (int) $row['id'],
+                'lastmod' => isset($row['lastmod']) ? (string) $row['lastmod'] : null,
+            ],
+            $rows
+        );
     }
 }

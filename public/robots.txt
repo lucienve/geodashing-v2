@@ -1,9 +1,17 @@
 User-agent: *
 Allow: /
 
-# Prevent crawling of backend endpoints and raw templates
-Disallow: /api/
-Disallow: /templates/
+# Disallow non-public write, export, and mock endpoints while keeping /templates/ and read-only /api/ crawlable for SPA rendering
+Disallow: /api/report.php
+Disallow: /api/edit.php
+Disallow: /api/export.php
+Disallow: /api/reroll.php
+Disallow: /api/reactions.php
+Disallow: /api/reaction_preference.php
+Disallow: /api/subscription.php
+Disallow: /api/user_tags.php
+Disallow: /api/verify.php
+Disallow: /api/mock_maps.php
 
 # Point to the dynamic sitemap
 Sitemap: https://www.geodashing.org/sitemap.xml

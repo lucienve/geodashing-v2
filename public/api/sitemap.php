@@ -26,7 +26,10 @@ if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? '')) {
         $host = preg_match('/^[a-zA-Z0-9.-]+(?::\d+)?$/', $rawHost) === 1
             ? $rawHost
             : 'www.geodashing.org';
-        $baseUrl = $protocol . $host;
+        $normalizedHost = strtolower((string) preg_replace('/:\d+$/', '', $host));
+        $baseUrl = ($normalizedHost === 'geodashing.org' || $normalizedHost === 'www.geodashing.org')
+            ? 'https://www.geodashing.org'
+            : $protocol . $host;
 
         $service = new SitemapService($db, $baseUrl);
         echo $service->generateSitemapXml();

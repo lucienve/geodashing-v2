@@ -42,20 +42,26 @@ class SitemapServiceTest extends TestCase
     }
 
     #[Test]
-    public function testGetLoggedDashpointIdsReturnsOnlyApprovedVisits(): void
+    public function testGetLoggedDashpointsReturnsApprovedVisitsWithLastMod(): void
     {
         $stmtMock = $this->createMock(PDOStatement::class);
         $stmtMock->expects($this->once())->method('execute')->willReturn(true);
-        $stmtMock->method('fetchAll')->willReturn(['GD001-AAAA']);
+        $stmtMock->expects($this->once())
+            ->method('fetchAll')
+            ->with(PDO::FETCH_ASSOC)
+            ->willReturn([
+                ['id' => 'GD001-AAAA', 'lastmod' => '2026-05-10 14:30:00'],
+            ]);
 
         $this->pdoMock->expects($this->once())
             ->method('prepare')
             ->willReturn($stmtMock);
 
-        $dashpoints = $this->sitemapService->getLoggedDashpointIds();
+        $dashpoints = $this->sitemapService->getLoggedDashpoints();
 
         $this->assertCount(1, $dashpoints);
-        $this->assertEquals('GD001-AAAA', $dashpoints[0]);
+        $this->assertSame('GD001-AAAA', $dashpoints[0]['id']);
+        $this->assertSame('2026-05-10 14:30:00', $dashpoints[0]['lastmod']);
     }
 
     #[Test]
@@ -63,11 +69,21 @@ class SitemapServiceTest extends TestCase
     {
         $stmtMock1 = $this->createMock(PDOStatement::class);
         $stmtMock1->expects($this->once())->method('execute')->willReturn(true);
-        $stmtMock1->method('fetchAll')->willReturn(['GD001-AAAA']);
+        $stmtMock1->expects($this->once())
+            ->method('fetchAll')
+            ->with(PDO::FETCH_ASSOC)
+            ->willReturn([
+                ['id' => 'GD001-AAAA', 'lastmod' => '2026-05-10 14:30:00'],
+            ]);
 
         $stmtMock2 = $this->createMock(PDOStatement::class);
         $stmtMock2->expects($this->once())->method('execute')->willReturn(true);
-        $stmtMock2->method('fetchAll')->willReturn([15]);
+        $stmtMock2->expects($this->once())
+            ->method('fetchAll')
+            ->with(PDO::FETCH_ASSOC)
+            ->willReturn([
+                ['id' => 15, 'lastmod' => '2026-05-01 00:00:00'],
+            ]);
 
         $this->pdoMock->expects($this->exactly(2))
             ->method('prepare')
@@ -79,29 +95,78 @@ class SitemapServiceTest extends TestCase
         $this->assertStringContainsString('<?xml version="1.0" encoding="UTF-8"?>', $xml);
         $this->assertStringContainsString('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', $xml);
 
-        // Validate static help pages
+        // Validate ignored Google sitemap tags are omitted
+        $this->assertStringNotContainsString('<changefreq>', $xml);
+        $this->assertStringNotContainsString('<priority>', $xml);
+
+        // Validate static help pages and core root
+        $this->assertStringContainsString('<loc>http://test.local/</loc>', $xml);
         $this->assertStringContainsString('<loc>http://test.local/?page=about</loc>', $xml);
         $this->assertStringContainsString('<loc>http://test.local/?page=how-to</loc>', $xml);
         $this->assertStringContainsString('<loc>http://test.local/?page=contact</loc>', $xml);
 
-        // Validate core root
-        $this->assertStringContainsString('<loc>http://test.local/</loc>', $xml);
-
-        // Validate dynamic injection
+        // Validate dynamic injection with ISO 8601 UTC lastmod
         $this->assertStringContainsString('<loc>http://test.local/?dashpoint=GD001-AAAA</loc>', $xml);
+        $this->assertStringContainsString('<lastmod>2026-05-10T14:30:00Z</lastmod>', $xml);
         $this->assertStringContainsString('<loc>http://test.local/?summary=15</loc>', $xml);
+        $this->assertStringContainsString('<lastmod>2026-05-01T00:00:00Z</lastmod>', $xml);
 
-        // Ensure valid XML parse
-        $dom = new \DOMDocument();
+        // Ensure valid XML parse and verify static URLs omit <lastmod>
+        $dom = new DOMDocument();
         $this->assertTrue($dom->loadXML($xml));
+        $urlNodes = $dom->getElementsByTagName('url');
+        $this->assertSame(6, $urlNodes->length);
+        for ($i = 0; $i < 4; $i++) {
+            $urlItem = $urlNodes->item($i);
+            $this->assertNotNull($urlItem);
+            $this->assertSame(0, $urlItem->getElementsByTagName('lastmod')->length);
+        }
     }
 
     #[Test]
-    public function testGetGamesWithSummariesReturnsIds(): void
+    public function testGenerateSitemapXmlOmitsInvalidEmptyNullAndFutureLastMod(): void
+    {
+        $stmtMock1 = $this->createMock(PDOStatement::class);
+        $stmtMock1->expects($this->once())->method('execute')->willReturn(true);
+        $stmtMock1->method('fetchAll')->willReturn([
+            ['id' => 'GD001-NULL', 'lastmod' => null],
+            ['id' => 'GD001-EMPTY', 'lastmod' => '   '],
+            ['id' => 'GD001-BAD', 'lastmod' => 'not-a-timestamp'],
+            ['id' => 'GD001-FUTURE', 'lastmod' => '2099-01-01 00:00:00'],
+        ]);
+
+        $stmtMock2 = $this->createMock(PDOStatement::class);
+        $stmtMock2->expects($this->once())->method('execute')->willReturn(true);
+        $stmtMock2->method('fetchAll')->willReturn([
+            ['id' => 99, 'lastmod' => '2099-12-31 23:59:59'],
+        ]);
+
+        $this->pdoMock->expects($this->exactly(2))
+            ->method('prepare')
+            ->willReturnOnConsecutiveCalls($stmtMock1, $stmtMock2);
+
+        $xml = $this->sitemapService->generateSitemapXml();
+
+        $this->assertStringContainsString('<loc>http://test.local/?dashpoint=GD001-NULL</loc>', $xml);
+        $this->assertStringContainsString('<loc>http://test.local/?dashpoint=GD001-EMPTY</loc>', $xml);
+        $this->assertStringContainsString('<loc>http://test.local/?dashpoint=GD001-BAD</loc>', $xml);
+        $this->assertStringContainsString('<loc>http://test.local/?dashpoint=GD001-FUTURE</loc>', $xml);
+        $this->assertStringContainsString('<loc>http://test.local/?summary=99</loc>', $xml);
+        $this->assertStringNotContainsString('<lastmod>', $xml);
+    }
+
+    #[Test]
+    public function testGetGamesWithSummariesReturnsIdsAndLastMod(): void
     {
         $stmtMock = $this->createMock(PDOStatement::class);
         $stmtMock->expects($this->once())->method('execute')->willReturn(true);
-        $stmtMock->method('fetchAll')->willReturn([15, 12]);
+        $stmtMock->expects($this->once())
+            ->method('fetchAll')
+            ->with(PDO::FETCH_ASSOC)
+            ->willReturn([
+                ['id' => 15, 'lastmod' => '2026-05-01 00:00:00'],
+                ['id' => 12, 'lastmod' => '2026-02-01 00:00:00'],
+            ]);
 
         $this->pdoMock->expects($this->once())
             ->method('prepare')
@@ -111,8 +176,10 @@ class SitemapServiceTest extends TestCase
         $result = $this->sitemapService->getGamesWithSummaries();
 
         $this->assertCount(2, $result);
-        $this->assertEquals(15, $result[0]);
-        $this->assertEquals(12, $result[1]);
+        $this->assertSame(15, $result[0]['id']);
+        $this->assertSame('2026-05-01 00:00:00', $result[0]['lastmod']);
+        $this->assertSame(12, $result[1]['id']);
+        $this->assertSame('2026-02-01 00:00:00', $result[1]['lastmod']);
     }
 
     #[Test]

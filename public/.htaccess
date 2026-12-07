@@ -9,6 +9,10 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
     
+    # Enforce canonical www HTTPS host in production
+    RewriteCond %{HTTP_HOST} ^geodashing\.org(?::\d+)?$ [NC]
+    RewriteRule ^(.*)$ https://www.geodashing.org/$1 [R=301,L]
+
     # Route sitemap.xml to dynamic PHP generation service
     RewriteRule ^sitemap\.xml$ api/sitemap.php [L]
 </IfModule>
@@ -23,4 +27,7 @@ Options -Indexes
     Header set Strict-Transport-Security "max-age=2592000"
     Header set Cross-Origin-Opener-Policy "same-origin-allow-popups"
     Header set Content-Security-Policy "frame-ancestors 'self';"
+    <If "%{THE_REQUEST} =~ m#^[A-Z]+\s+/(api|templates)/#">
+        Header always set X-Robots-Tag "noindex"
+    </If>
 </IfModule>
