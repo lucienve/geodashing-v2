@@ -4,6 +4,7 @@
 
 const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('child_process');
+const crypto = require('crypto');
 
 const DB_HOST = process.env.DB_HOST || '127.0.0.1';
 const DB_PORT = process.env.DB_PORT || '3306';
@@ -179,7 +180,7 @@ test.describe('Positive Log Reactions & Redirect', () => {
   test('Verified peer can add/remove multiple reactions, inspect popovers, and preserve mobile layout', async ({
     page,
   }, testInfo) => {
-    const suffix = `${Date.now()}_${testInfo.workerIndex}_${Math.floor(Math.random() * 1000)}`;
+    const suffix = `${Date.now()}_${testInfo.workerIndex}_${crypto.randomInt(1000)}`;
     const authorUser = `RxAuthor_${suffix}`;
     const peerUser = `RxPeer_${suffix}`;
     const pass = 'TestPass123!';
@@ -299,7 +300,7 @@ test.describe('Positive Log Reactions & Redirect', () => {
   test('Profile opt-out hides and preserves existing reactions and blocks new ones', async ({
     page,
   }, testInfo) => {
-    const suffix = `${Date.now()}_${testInfo.workerIndex}_${Math.floor(Math.random() * 1000)}`;
+    const suffix = `${Date.now()}_${testInfo.workerIndex}_${crypto.randomInt(1000)}`;
     const authorUser = `OptAuthor_${suffix}`;
     const peerUser = `OptPeer_${suffix}`;
     const pass = 'TestPass123!';

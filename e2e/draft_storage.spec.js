@@ -3,6 +3,7 @@
  */
 
 const { test, expect } = require('@playwright/test');
+const crypto = require('crypto');
 
 test.describe('DraftStorage Service Unit & Integration Tests', () => {
   test.beforeEach(async ({ page }) => {
@@ -27,9 +28,8 @@ test.describe('DraftStorage Service Unit & Integration Tests', () => {
   test('Saves, retrieves, and deletes draft records including Blobs', async ({
     page,
   }) => {
-    const testResult = await page.evaluate(async () => {
-      const uniqueId =
-        'GD-BLOB-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
+    const uniqueId = `GD-BLOB-${Date.now()}-${crypto.randomInt(10000)}`;
+    const testResult = await page.evaluate(async (uniqueId) => {
       const mockBlob = new Blob(['mock-image-binary-data'], {
         type: 'image/jpeg',
       });
@@ -73,7 +73,7 @@ test.describe('DraftStorage Service Unit & Integration Tests', () => {
         deleted,
         afterDelete,
       };
-    });
+    }, uniqueId);
 
     expect(testResult.reason || 'OK').toBe('OK');
     expect(testResult.success).toBe(true);
@@ -91,9 +91,8 @@ test.describe('DraftStorage Service Unit & Integration Tests', () => {
   test('Preserves non-JPEG MIME types and handles missing input gracefully', async ({
     page,
   }) => {
-    const result = await page.evaluate(async () => {
-      const uniqueId =
-        'GD-PNG-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
+    const uniqueId = `GD-PNG-${Date.now()}-${crypto.randomInt(10000)}`;
+    const result = await page.evaluate(async (uniqueId) => {
       const pngBlob = new Blob(['png-header-bytes'], { type: 'image/png' });
 
       const invalidCall = await window.DraftStorage.saveDraft(null, {
@@ -120,7 +119,7 @@ test.describe('DraftStorage Service Unit & Integration Tests', () => {
         mimeType: retrieved.photos[0].blob.type,
         name: retrieved.photos[0].name,
       };
-    });
+    }, uniqueId);
 
     expect(result.invalidCall).toBe(false);
     expect(result.invalidData).toBe(false);
@@ -131,9 +130,8 @@ test.describe('DraftStorage Service Unit & Integration Tests', () => {
   test('pruneExpiredDrafts correctly cleans up only stale records and closes test handle', async ({
     page,
   }) => {
-    const pruneResult = await page.evaluate(async () => {
-      const prefix =
-        'GD-PRUNE-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
+    const prefix = `GD-PRUNE-${Date.now()}-${crypto.randomInt(10000)}`;
+    const pruneResult = await page.evaluate(async (prefix) => {
       const freshId = prefix + '-FRESH';
       const staleId = prefix + '-STALE';
 
@@ -184,7 +182,7 @@ test.describe('DraftStorage Service Unit & Integration Tests', () => {
         hasFresh: remainingFresh !== null,
         hasStale: remainingStale !== null,
       };
-    });
+    }, prefix);
 
     expect(pruneResult.prunedCount).toBeGreaterThanOrEqual(1);
     expect(pruneResult.hasFresh).toBe(true);
