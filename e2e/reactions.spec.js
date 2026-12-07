@@ -70,19 +70,71 @@ function queryTestScalar(sql) {
  * @returns {number} Newly inserted user ID.
  */
 function createVerifiedTestUser(username, password) {
-  const hash = execFileSync(
-    'php',
-    ['-r', 'echo password_hash($argv[1], PASSWORD_DEFAULT);', password],
-    { encoding: 'utf8' },
-  ).trim();
-  const safeUser = username.replace(/[^A-Za-z0-9_]/g, '');
-  const safeHash = hash.replace(/'/g, "\\'");
-  runTestSql(
-    `INSERT INTO users (username, email, password_hash, is_verified, subscribe_group, allow_reactions) VALUES ('${safeUser}', '${safeUser}@example.com', '${safeHash}', TRUE, FALSE, TRUE);`,
-  );
-  return Number(
-    queryTestScalar(`SELECT id FROM users WHERE username = '${safeUser}';`),
-  );
+  const phpCode = [
+    'try {',
+    '  $dsn = sprintf(',
+    "    'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',",
+    "    (string) getenv('DB_HOST'),",
+    "    (string) getenv('DB_PORT'),",
+    "    (string) getenv('DB_NAME')",
+    '  );',
+    '  $pdo = new PDO(',
+    '    $dsn,',
+    "    (string) getenv('DB_USER'),",
+    "    (string) getenv('DB_PASS'),",
+    '    [',
+    '      PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,',
+    '      PDO::ATTR_EMULATE_PREPARES => false,',
+    '    ]',
+    '  );',
+    "  $username = (string) getenv('TEST_USERNAME');",
+    "  $password = (string) getenv('TEST_PASSWORD');",
+    '  $hash = password_hash($password, PASSWORD_DEFAULT);',
+    '  $stmt = $pdo->prepare(',
+    "    'INSERT INTO users (username, email, password_hash, is_verified, subscribe_group, allow_reactions) VALUES (?, ?, ?, TRUE, FALSE, TRUE)'",
+    '  );',
+    "  $stmt->execute([$username, $username . '@example.com', $hash]);",
+    '  echo $pdo->lastInsertId();',
+    '} catch (Throwable $e) {',
+    '  fwrite(STDERR, $e->getMessage() . PHP_EOL);',
+    '  exit(1);',
+    '}',
+  ].join('\n');
+
+  let rawId;
+  try {
+    rawId = execFileSync('php', ['-r', phpCode], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        DB_HOST,
+        DB_PORT,
+        DB_USER,
+        DB_PASS,
+        DB_NAME,
+        TEST_USERNAME: username,
+        TEST_PASSWORD: password,
+      },
+    }).trim();
+  } catch (error) {
+    const detail =
+      String(error.stderr || '').trim() ||
+      error.code ||
+      error.status ||
+      'unknown error';
+    throw new Error(`Failed to create verified test user: ${detail}`, {
+      cause: error,
+    });
+  }
+
+  if (!/^\d+$/.test(rawId)) {
+    throw new Error(`Unexpected user ID returned for test user: ${rawId}`);
+  }
+  const userId = Number(rawId);
+  if (!Number.isSafeInteger(userId) || userId <= 0) {
+    throw new Error(`Invalid user ID returned for test user: ${rawId}`);
+  }
+  return userId;
 }
 
 /**
