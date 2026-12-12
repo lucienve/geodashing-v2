@@ -28,6 +28,10 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    allow:
+      - dependency-type: "all"
+    cooldown:
+      default-days: 7
     groups:
       python-dependencies:
         patterns:
