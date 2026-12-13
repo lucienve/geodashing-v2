@@ -32,7 +32,7 @@
     "eslint": "^10.16.0",
     "eslint-plugin-jsdoc": "^65.7.5",
     "globals": "^17.15.0",
-    "lighthouse": "^13.7.0",
+    "lighthouse": "^13.8.0",
     "markdownlint-cli2": "^0.24.2",
     "playwright-lighthouse": "^4.0.0",
     "prettier": "^3.10.2"
