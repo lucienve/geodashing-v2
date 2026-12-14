@@ -246,12 +246,19 @@ function initRouting() {
   }
 
   let isInitialLoad = true;
+  let routeLoadSeq = 0;
+  let routeTransitionTimer = null;
 
   /**
    * Loads the active route template based on the current URL hash or query parameters.
    * @returns {Promise<void>}
    */
   window.loadRoute = async function () {
+    const seq = ++routeLoadSeq;
+    if (routeTransitionTimer) {
+      clearTimeout(routeTransitionTimer);
+      routeTransitionTimer = null;
+    }
     const isBootLoad = isInitialLoad;
     isInitialLoad = false;
     closeMobileDrawer();
@@ -470,6 +477,7 @@ function initRouting() {
       contentDiv.innerHTML =
         '<div class="template-view"><h2>PAGE NOT FOUND</h2><p class="data-input text-error">Could not locate that page.</p></div>';
       contentDiv.classList.add('overlay-active');
+      contentDiv.classList.remove('content-fade');
       return;
     }
 
@@ -479,7 +487,9 @@ function initRouting() {
 
       // Allow the router to purge the DOM overlay for map views.
       if (templatePath === null) {
-        setTimeout(() => {
+        routeTransitionTimer = setTimeout(() => {
+          routeTransitionTimer = null;
+          if (seq !== routeLoadSeq) return;
           contentDiv.innerHTML = '';
           contentDiv.classList.remove('overlay-active', 'content-fade');
           document.dispatchEvent(
@@ -490,13 +500,17 @@ function initRouting() {
       }
 
       const response = await fetch(templatePath);
+      if (seq !== routeLoadSeq) return;
       if (!response.ok) {
         throw new Error('Template layout missing continuously.');
       }
 
       const html = await response.text();
+      if (seq !== routeLoadSeq) return;
 
-      setTimeout(() => {
+      routeTransitionTimer = setTimeout(() => {
+        routeTransitionTimer = null;
+        if (seq !== routeLoadSeq) return;
         contentDiv.innerHTML = html;
         contentDiv.classList.add('overlay-active');
         contentDiv.classList.remove('content-fade');
@@ -509,6 +523,7 @@ function initRouting() {
         );
       }, 100);
     } catch (err) {
+      if (seq !== routeLoadSeq) return;
       console.error('Router Error: ', err);
       contentDiv.innerHTML =
         '<div class="template-view"><h2>NETWORK ERROR</h2><p class="data-input text-error">Oops! Having trouble communicating with the server.</p></div>';
@@ -575,6 +590,10 @@ window.setGameContext = function (gameId, options = {}) {
     window.resetUserTags();
   }
 
+  document.dispatchEvent(
+    new CustomEvent('gameContextChanged', { detail: { gameId: game.id } }),
+  );
+
   if (triggerRouteUpdate) {
     const activeRoute = window.currentResolvedRoute || window.location.hash;
     if (activeRoute.startsWith('#leaderboard')) {
@@ -596,6 +615,11 @@ window.setGameContext = function (gameId, options = {}) {
       if (typeof window.refreshMapBounds === 'function') {
         window.refreshMapBounds();
       }
+    } else if (
+      activeRoute === '#search' ||
+      activeRoute.startsWith('#search?')
+    ) {
+      // #search updates in place via gameContextChanged to preserve entered coordinates.
     } else {
       if (window.loadRoute) {
         window.loadRoute();

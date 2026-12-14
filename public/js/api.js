@@ -328,6 +328,7 @@ window.API = {
   _userTagsCacheGameId: null,
   _userTagsPromise: null,
   _userTagsPromiseGameId: null,
+  _userTagsGeneration: 0,
   _userTagsMeta: {},
   _inFlightMutations: new Set(),
   _tagBroadcastChannel: null,
@@ -507,6 +508,7 @@ window.API = {
    * Clears the in-memory user tag cache and stops background polling.
    */
   resetUserTagsCache: function () {
+    this._userTagsGeneration += 1;
     this._userTagsCacheGameId = null;
     this._userTagsPromise = null;
     this._userTagsPromiseGameId = null;
@@ -544,10 +546,14 @@ window.API = {
       return this._userTagsPromise;
     }
 
+    const gen = this._userTagsGeneration;
     this._userTagsPromiseGameId = gameId;
-    this._userTagsPromise = (async () => {
+    const promise = (async () => {
       try {
         const res = await this.getUserTags(gameId, meta.etag);
+        if (gen !== this._userTagsGeneration) {
+          return window.currentUserTags || {};
+        }
 
         if (res.status === 'not_modified') {
           this._userTagsMeta[gameId] = {
@@ -590,11 +596,15 @@ window.API = {
         console.error('Failed to load user tags:', err);
         return window.currentUserTags || {};
       } finally {
-        this._userTagsPromise = null;
+        if (this._userTagsPromise === promise) {
+          this._userTagsPromise = null;
+          this._userTagsPromiseGameId = null;
+        }
       }
     })();
 
-    return this._userTagsPromise;
+    this._userTagsPromise = promise;
+    return promise;
   },
 
   /**

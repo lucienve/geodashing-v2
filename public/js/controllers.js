@@ -3440,7 +3440,14 @@ document.addEventListener('routeLoaded', (e) => {
   // ==========================================================
   // Controller: EXPORT ROUTINES (#search)
   // ==========================================================
-  if (route === '#search') {
+  if (route === '#search' || route.startsWith('#search?')) {
+    let isSearchRouteActive = true;
+    let refreshRoutePlannerForGame = null;
+    activeRouteCleanups.push(() => {
+      isSearchRouteActive = false;
+      refreshRoutePlannerForGame = null;
+    });
+
     const btnGPX = document.getElementById('btn-export-gpx');
     const btnLOC = document.getElementById('btn-export-loc');
     const btnKML = document.getElementById('btn-export-kml');
@@ -3464,8 +3471,26 @@ document.addEventListener('routeLoaded', (e) => {
       window.gameContextLoaded &&
       (!window.currentGameContext || !window.currentGameContext.id)
     ) {
-      window.gameContextLoaded.then(() => updateExportGameInfo());
+      window.gameContextLoaded.then(() => {
+        if (isSearchRouteActive) {
+          updateExportGameInfo();
+        }
+      });
     }
+
+    const onGameContextChanged = () => {
+      if (!isSearchRouteActive) return;
+      updateExportGameInfo();
+      if (typeof refreshRoutePlannerForGame === 'function') {
+        refreshRoutePlannerForGame(
+          window.currentGameContext ? window.currentGameContext.id : null,
+        );
+      }
+    };
+    document.addEventListener('gameContextChanged', onGameContextChanged);
+    activeRouteCleanups.push(() => {
+      document.removeEventListener('gameContextChanged', onGameContextChanged);
+    });
 
     const enforceExportAuth = async () => {
       const disableExportUI = () => {
@@ -3639,7 +3664,7 @@ document.addEventListener('routeLoaded', (e) => {
       };
 
       const hasTags = await enforceTagsAccess();
-      if (!hasTags) {
+      if (!hasTags || !isSearchRouteActive) {
         return;
       }
 
@@ -3651,13 +3676,7 @@ document.addEventListener('routeLoaded', (e) => {
       ) {
         await window.gameContextLoaded;
       }
-
-      const currentGameId = window.currentGameContext
-        ? window.currentGameContext.id
-        : null;
-      if (currentGameId) {
-        await API.loadUserTags(currentGameId);
-      }
+      if (!isSearchRouteActive) return;
 
       let selectedMarkColor = '#1a73e8';
       let scopeMode = 'game';
@@ -3700,6 +3719,7 @@ document.addEventListener('routeLoaded', (e) => {
       }
 
       const updateRoute = () => {
+        if (!isSearchRouteActive || !exportRouteBlock.isConnected) return;
         const userTags = window.currentUserTags || {};
         const b = getBounds();
         const candidatePoints = [];
@@ -3985,13 +4005,47 @@ document.addEventListener('routeLoaded', (e) => {
         });
       }
 
-      const onTagsChanged = () => updateRoute();
+      const onTagsChanged = (ev) => {
+        const eventGameId = ev && ev.detail ? ev.detail.gameId : undefined;
+        if (
+          eventGameId !== undefined &&
+          eventGameId !== null &&
+          window.currentGameContext &&
+          window.currentGameContext.id &&
+          Number(eventGameId) !== Number(window.currentGameContext.id)
+        ) {
+          return;
+        }
+        updateRoute();
+      };
       document.addEventListener('userTagsChanged', onTagsChanged);
       activeRouteCleanups.push(() => {
         document.removeEventListener('userTagsChanged', onTagsChanged);
       });
 
-      updateRoute();
+      refreshRoutePlannerForGame = async (gameId) => {
+        if (!isSearchRouteActive || !exportRouteBlock.isConnected) return;
+        if (gameId) {
+          try {
+            await API.loadUserTags(gameId);
+          } catch (err) {
+            console.error('Failed to refresh route planner user tags:', err);
+          }
+        }
+        if (
+          isSearchRouteActive &&
+          exportRouteBlock.isConnected &&
+          (!gameId ||
+            (window.currentGameContext &&
+              window.currentGameContext.id === gameId))
+        ) {
+          updateRoute();
+        }
+      };
+
+      await refreshRoutePlannerForGame(
+        window.currentGameContext ? window.currentGameContext.id : null,
+      );
     };
 
     initRoutePlanner();
