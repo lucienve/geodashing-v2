@@ -111,10 +111,7 @@ test.describe('Photo Upload Integration', () => {
       .filter({ hasText: dynamicUser });
     await expect(userVisit).toBeVisible({ timeout: 10000 });
 
-    // Expand the UI mapping to render the DOM tree visibility constraints
-    await userVisit.locator('button', { hasText: 'VIEW DETAILS' }).click();
-
-    // Ensure an img tag with the mapped public URL is visible logically
+    // Ensure an img tag with the mapped public URL is visible immediately
     // We know the mock emulator binds to http://127.0.0.1:4443
     const loadedImage = userVisit.locator('img');
     await expect(loadedImage.first()).toBeVisible({ timeout: 10000 });
@@ -224,9 +221,7 @@ test.describe('Photo Upload Integration', () => {
       .filter({ hasText: dynamicUser });
     await expect(userVisit).toBeVisible({ timeout: 10000 });
 
-    await userVisit.locator('button', { hasText: 'VIEW DETAILS' }).click();
-
-    // Assert the caption text is rendered
+    // Assert the caption text is rendered visibly by default
     const captionContainer = userVisit.locator('.photo-caption-text');
     await expect(captionContainer).toBeVisible();
     await expect(captionContainer).toContainText(captionText);

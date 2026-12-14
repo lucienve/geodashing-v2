@@ -155,8 +155,7 @@ if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? '')) {
                     "rerolls_used" => $rerollsUsed
                 ]);
             } else {
-                http_response_code(401);
-                echo json_encode(["status" => "error", "message" => "No active session"]);
+                echo json_encode(["status" => "unauthenticated", "message" => "No active session"]);
             }
         } else {
             http_response_code(400);

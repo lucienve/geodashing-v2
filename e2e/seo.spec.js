@@ -78,6 +78,19 @@ test.describe('SEO, Crawling, and Deep-Link Indexing', () => {
     );
     await expect(page.locator('#game-context-banner')).toHaveClass(/d-none/);
 
+    // Visit details are expanded and visible by default without clicking
+    const firstDetailsBody = page.locator('.visit-details-body').first();
+    await expect(firstDetailsBody).toBeVisible();
+    await expect(firstDetailsBody).toContainText('REPORTED LOCATION:');
+    await expect(firstDetailsBody).toContainText('DISTANCE FROM DASHPOINT:');
+
+    // Native <details>/<summary> still toggles cleanly
+    const firstSummary = page.locator('.visit-details-summary').first();
+    await firstSummary.click();
+    await expect(firstDetailsBody).not.toBeVisible();
+    await firstSummary.click();
+    await expect(firstDetailsBody).toBeVisible();
+
     const canonicalHref = await page
       .locator('#canonical-link')
       .getAttribute('href');
@@ -225,5 +238,33 @@ test.describe('SEO, Crawling, and Deep-Link Indexing', () => {
     const res = await request.get('/index.html', { maxRedirects: 0 });
     expect(res.status()).toBe(301);
     expect(res.headers().location).toMatch(/\/$/);
+  });
+
+  test('anonymous session probe returns HTTP 200 with unauthenticated status', async ({
+    request,
+  }) => {
+    const res = await request.post('/api/auth.php?action=session');
+    expect(res.status()).toBe(200);
+    const json = await res.json();
+    expect(json.status).toBe('unauthenticated');
+  });
+
+  test('mobile cookie consent banner is compact (<15% viewport height) and dismissible', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?dashpoint=GD000-AAAA');
+
+    const banner = page.locator('#cookie-consent-banner');
+    await expect(banner).toBeVisible();
+
+    const box = await banner.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box.height / 844).toBeLessThan(0.15);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+
+    await page.click('#btn-deny-cookies');
+    await expect(banner).toHaveCount(0);
   });
 });

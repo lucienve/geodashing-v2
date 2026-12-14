@@ -1043,48 +1043,33 @@ document.addEventListener('routeLoaded', (e) => {
             });
           }
 
-          // Render visit logs from the API response once session state settles
-          sessionPromise.then((sessionRes) => {
-            if (!isDashpointRouteActive()) return;
+          // Render visit logs immediately from the dashpoint API response,
+          // then mount reactions once the session state settles.
+          if (dp.visits.length === 0) {
+            visitsContainer.innerHTML = `<div class="visits-empty">ZERO VISITS. <br><br>Dashpoint is unvisited.</div>`;
+          } else {
+            visitsContainer.innerHTML = ''; // Purge "LOADING"
+            const renderedVisits = [];
 
-            const isLoggedIn = Boolean(
-              sessionRes && sessionRes.status === 'success',
-            );
-            const viewerState = {
-              isLoggedIn,
-              isVerified: isLoggedIn && Number(sessionRes.is_verified) === 1,
-              viewerUsername:
-                isLoggedIn && sessionRes.username
-                  ? String(sessionRes.username)
-                  : '',
-            };
-            const inFlightKeys = new Set();
-            const inFlightCountByVisit = new Map();
+            dp.visits.forEach((visit, index) => {
+              // Extract standard timestamps cleanly for the CLI UI
+              const d = new Date(visit.reported_time);
+              const tStr = `${d.getFullYear()}.${(d.getMonth() + 1).toString().padStart(2, '0')}.${d.getDate().toString().padStart(2, '0')} @ ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
 
-            if (dp.visits.length === 0) {
-              visitsContainer.innerHTML = `<div class="visits-empty">ZERO VISITS. <br><br>Dashpoint is unvisited.</div>`;
-            } else {
-              visitsContainer.innerHTML = ''; // Purge "LOADING"
+              // Generate a DOM block to separate the rows.
+              const visitDiv = document.createElement('div');
+              visitDiv.className = 'visit-card';
 
-              dp.visits.forEach((visit, index) => {
-                // Extract standard timestamps cleanly for the CLI UI
-                const d = new Date(visit.reported_time);
-                const tStr = `${d.getFullYear()}.${(d.getMonth() + 1).toString().padStart(2, '0')}.${d.getDate().toString().padStart(2, '0')} @ ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+              const isAttempt =
+                Number(visit.is_attempt) === 1 || visit.is_attempt === true;
+              const userColorClass = isAttempt ? 'other' : 'owner';
+              const scoreLabel = isAttempt
+                ? 'ATTEMPT'
+                : `+${visit.score_awarded} PT`;
+              const scoreClass = isAttempt ? 'attempt' : 'claim';
+              const attemptHeaderClass = isAttempt ? ' is-attempt' : '';
 
-                // Generate a DOM block to separate the rows.
-                const visitDiv = document.createElement('div');
-                visitDiv.className = 'visit-card';
-
-                const isAttempt =
-                  Number(visit.is_attempt) === 1 || visit.is_attempt === true;
-                const userColorClass = isAttempt ? 'other' : 'owner';
-                const scoreLabel = isAttempt
-                  ? 'ATTEMPT'
-                  : `+${visit.score_awarded} PT`;
-                const scoreClass = isAttempt ? 'attempt' : 'claim';
-                const attemptHeaderClass = isAttempt ? ' is-attempt' : '';
-
-                let html = `
+              let html = `
                                 <div class="visit-header${attemptHeaderClass}">
                                     <span class="visit-user ${userColorClass}">${index + 1}. ${window.escapeHTML(visit.username)}</span>
                                     <span class="visit-score-badge ${scoreClass}">${scoreLabel}</span>
@@ -1092,99 +1077,118 @@ document.addEventListener('routeLoaded', (e) => {
                                 <div class="visit-meta-time">> LOG_TIME: ${tStr}</div>
                             `;
 
-                // Format timestamp when the visit log was edited
-                if (visit.edited_at) {
-                  const ed = new Date(visit.edited_at);
-                  const edStr = `${ed.getFullYear()}.${(ed.getMonth() + 1).toString().padStart(2, '0')}.${ed.getDate().toString().padStart(2, '0')} @ ${ed.getHours().toString().padStart(2, '0')}:${ed.getMinutes().toString().padStart(2, '0')}`;
-                  html += `<div class="visit-meta-edited">> EDITED_AT: ${edStr}</div>`;
-                }
+              // Format timestamp when the visit log was edited
+              if (visit.edited_at) {
+                const ed = new Date(visit.edited_at);
+                const edStr = `${ed.getFullYear()}.${(ed.getMonth() + 1).toString().padStart(2, '0')}.${ed.getDate().toString().padStart(2, '0')} @ ${ed.getHours().toString().padStart(2, '0')}:${ed.getMinutes().toString().padStart(2, '0')}`;
+                html += `<div class="visit-meta-edited">> EDITED_AT: ${edStr}</div>`;
+              }
 
-                // We always show the VIEW DETAILS toggler to display the reported coordinates and distance
-                html += `<button type="button" class="btn btn-secondary btn-toggle-details btn-toggle-details-full">VIEW DETAILS</button>`;
-                html += `<div class="visit-details-collapsible">`;
+              // Expose visit details openly by default in a native disclosure
+              html += `<details class="visit-details-disclosure" open>`;
+              html += `<summary class="btn btn-secondary visit-details-summary">VISIT DETAILS</summary>`;
+              html += `<div class="visit-details-body">`;
 
-                if (
-                  visit.reported_lat !== undefined &&
-                  visit.reported_lon !== undefined &&
-                  visit.distance_meters !== undefined
-                ) {
-                  html += `<div class="visit-details-line">> REPORTED LOCATION: ${parseFloat(visit.reported_lat).toFixed(5)}, ${parseFloat(visit.reported_lon).toFixed(5)}</div>`;
-                  html += `<div class="visit-details-line">> DISTANCE FROM DASHPOINT: ${visit.distance_meters}m</div>`;
-                }
+              if (
+                visit.reported_lat !== undefined &&
+                visit.reported_lon !== undefined &&
+                visit.distance_meters !== undefined
+              ) {
+                html += `<div class="visit-details-line">> REPORTED LOCATION: ${parseFloat(visit.reported_lat).toFixed(5)}, ${parseFloat(visit.reported_lon).toFixed(5)}</div>`;
+                html += `<div class="visit-details-line">> DISTANCE FROM DASHPOINT: ${visit.distance_meters}m</div>`;
+              }
 
-                if (visit.notes && visit.notes.trim() !== '') {
-                  html += `<p class="visit-notes-quote">"${window.escapeHTML(visit.notes)}"</p>`;
-                }
+              if (visit.notes && visit.notes.trim() !== '') {
+                html += `<p class="visit-notes-quote">"${window.escapeHTML(visit.notes)}"</p>`;
+              }
 
-                if (visit.photos && visit.photos.length > 0) {
-                  html += `<div class="visit-photos-grid">`;
-                  visit.photos.forEach((photo) => {
-                    const encodedUrl = encodeURI(photo.url);
-                    const thumbUrl = encodeURI(photo.thumb_url);
-                    let imgHtml = `<img src="${thumbUrl}" class="log-photo visit-photo-img" data-dpid="${window.escapeHTML(dp.id)}" data-url="${encodedUrl}" loading="lazy">`;
+              if (visit.photos && visit.photos.length > 0) {
+                html += `<div class="visit-photos-grid">`;
+                visit.photos.forEach((photo) => {
+                  const encodedUrl = encodeURI(photo.url);
+                  const thumbUrl = encodeURI(photo.thumb_url);
+                  const photoAlt =
+                    photo.caption && photo.caption.trim() !== ''
+                      ? window.escapeHTML(photo.caption.trim())
+                      : window.escapeHTML(
+                          `Photo from ${visit.username}'s visit to ${dp.id}`,
+                        );
+                  let imgHtml = `<img src="${thumbUrl}" alt="${photoAlt}" class="log-photo visit-photo-img" data-dpid="${window.escapeHTML(dp.id)}" data-url="${encodedUrl}" loading="lazy">`;
 
-                    if (
-                      photo.lat !== null &&
-                      photo.lon !== null &&
-                      dp.lat !== undefined
-                    ) {
-                      // Compute Haversine distance from photo EXIF GPS to dashpoint
-                      const distance = window.calculateDistance(
-                        photo.lat,
-                        photo.lon,
-                        dp.lat,
-                        dp.lon,
-                      );
-
-                      imgHtml += `<div class="visit-photo-exif">[ EXIF GPS: ${photo.lat.toFixed(5)}, ${photo.lon.toFixed(5)} | DISTANCE FROM DASHPOINT: ${distance.toFixed(1)}m ]</div>`;
-                    }
-
-                    let captionHtml = '';
-                    if (photo.caption && photo.caption.trim() !== '') {
-                      captionHtml = `<div class="photo-caption-text">"${window.escapeHTML(photo.caption)}"</div>`;
-                    }
-
-                    html += `<div class="visit-photo-card">${imgHtml}${captionHtml}</div>`;
-                  });
-                  html += `</div>`;
-                }
-                html += `</div>`;
-
-                visitDiv.innerHTML = html;
-
-                // Bind click listeners to completely avoid attribute breakouts
-                const photoImgs = visitDiv.querySelectorAll('img.log-photo');
-                photoImgs.forEach((img) => {
-                  img.addEventListener('click', function () {
-                    if (window.trackEvent) {
-                      window.trackEvent('view_photo', {
-                        dashpoint_id: this.getAttribute('data-dpid'),
-                        image_url: this.getAttribute('data-url'),
-                      });
-                    }
-                    window.open(
-                      this.getAttribute('data-url'),
-                      '_blank',
-                      'noopener,noreferrer',
+                  if (
+                    photo.lat !== null &&
+                    photo.lon !== null &&
+                    dp.lat !== undefined
+                  ) {
+                    // Compute Haversine distance from photo EXIF GPS to dashpoint
+                    const distance = window.calculateDistance(
+                      photo.lat,
+                      photo.lon,
+                      dp.lat,
+                      dp.lon,
                     );
-                  });
-                });
 
-                const toggleBtns = visitDiv.querySelectorAll(
-                  'button.btn-toggle-details',
-                );
-                toggleBtns.forEach((btn) => {
-                  btn.addEventListener('click', function () {
-                    const nextEl = this.nextElementSibling;
-                    if (nextEl) {
-                      const isExpanded = nextEl.classList.toggle('expanded');
-                      this.innerText = isExpanded
-                        ? 'HIDE DETAILS'
-                        : 'VIEW DETAILS';
-                    }
-                  });
-                });
+                    imgHtml += `<div class="visit-photo-exif">[ EXIF GPS: ${photo.lat.toFixed(5)}, ${photo.lon.toFixed(5)} | DISTANCE FROM DASHPOINT: ${distance.toFixed(1)}m ]</div>`;
+                  }
 
+                  let captionHtml = '';
+                  if (photo.caption && photo.caption.trim() !== '') {
+                    captionHtml = `<div class="photo-caption-text">"${window.escapeHTML(photo.caption)}"</div>`;
+                  }
+
+                  html += `<div class="visit-photo-card">${imgHtml}${captionHtml}</div>`;
+                });
+                html += `</div>`;
+              }
+              html += `</div></details>`;
+
+              visitDiv.innerHTML = html;
+
+              // Bind click listeners to completely avoid attribute breakouts
+              const photoImgs = visitDiv.querySelectorAll('img.log-photo');
+              photoImgs.forEach((img) => {
+                img.addEventListener('click', function () {
+                  if (window.trackEvent) {
+                    window.trackEvent('view_photo', {
+                      dashpoint_id: this.getAttribute('data-dpid'),
+                      image_url: this.getAttribute('data-url'),
+                    });
+                  }
+                  window.open(
+                    this.getAttribute('data-url'),
+                    '_blank',
+                    'noopener,noreferrer',
+                  );
+                });
+              });
+
+              visitsContainer.appendChild(visitDiv);
+              renderedVisits.push({ visitDiv, visit });
+            });
+
+            sessionPromise.then((sessionRes) => {
+              if (
+                !document.body.contains(visitsContainer) ||
+                !isDashpointRouteActive()
+              ) {
+                return;
+              }
+
+              const isLoggedIn = Boolean(
+                sessionRes && sessionRes.status === 'success',
+              );
+              const viewerState = {
+                isLoggedIn,
+                isVerified: isLoggedIn && Number(sessionRes.is_verified) === 1,
+                viewerUsername:
+                  isLoggedIn && sessionRes.username
+                    ? String(sessionRes.username)
+                    : '',
+              };
+              const inFlightKeys = new Set();
+              const inFlightCountByVisit = new Map();
+
+              renderedVisits.forEach(({ visitDiv, visit }) => {
                 mountVisitReactionsBar(
                   visitDiv,
                   visit,
@@ -1193,11 +1197,9 @@ document.addEventListener('routeLoaded', (e) => {
                   inFlightKeys,
                   inFlightCountByVisit,
                 );
-
-                visitsContainer.appendChild(visitDiv);
               });
-            }
-          });
+            });
+          }
         } else {
           if (visitsContainer) {
             visitsContainer.innerHTML = `<span class='text-error'>[-] Error: ${json.message}</span>`;

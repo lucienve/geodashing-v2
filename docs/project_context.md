@@ -3244,3 +3244,39 @@ geographic games where they are tasked with reaching randomly generated
     [`backend/tests/test_generate_summary.py`](../backend/tests/test_generate_summary.py)
     and
     [`backend/tests/test_summary_evaluation.py`](../backend/tests/test_summary_evaluation.py).
+
+### 115. Server-Rendered SEO Metadata, Visible Dashpoint Visits & Crawl Hygiene
+
+- **Server-Side `<head>` Metadata & Canonical Entrypoint**:
+  - Renamed `public/index.html` to [`public/index.php`](../public/index.php) and
+    added
+    [`backend/services/SeoMetaService.php`](../backend/services/SeoMetaService.php)
+    to emit route-specific `<title>`, `<meta name="description">`, and
+    `<link id="canonical-link" rel="canonical">` in the initial HTML response
+    for `?dashpoint=`, `?summary=`, `?game=`, `?profile=`, and `?page=` deep
+    links while keeping `/` and `?page=` zero-DB-query and omitting
+    `backend/session.php`.
+  - Pinned `@googlemaps/markerclusterer` to `2.6.2` in
+    [`public/index.php`](../public/index.php) to avoid CDN redirects, added
+    `isInitialLoad` metadata preservation in
+    [`public/js/app.js`](../public/js/app.js), and added
+    `DirectoryIndex index.php` plus a `301` redirect from `/index.html` to `/`
+    in [`public/.htaccess`](../public/.htaccess) with matching updates to
+    [`public/api/verify.php`](../public/api/verify.php),
+    [`e2e/router.php`](../e2e/router.php), [`composer.json`](../composer.json),
+    and [`.github/workflows/ci-e2e.yml`](../.github/workflows/ci-e2e.yml).
+- **Visible Dashpoint Visits & Crawl/UX Hygiene**:
+  - Decoupled public visit rendering from `sessionPromise` in
+    [`public/js/controllers.js`](../public/js/controllers.js), replaced the
+    hidden `display: none` details toggle with an open-by-default native
+    `<details class="visit-details-disclosure" open>` disclosure, and added
+    descriptive `alt` attributes on visit photos.
+  - Updated [`public/api/auth.php`](../public/api/auth.php) (`action=session`)
+    to return HTTP `200` (`status: "unauthenticated"`) for anonymous session
+    checks instead of HTTP `401`, and styled `.visit-details-disclosure` and a
+    compact mobile `.cookie-banner` in
+    [`public/css/index.css`](../public/css/index.css).
+  - Added unit and E2E regression tests in
+    [`backend/tests/SeoMetaServiceTest.php`](../backend/tests/SeoMetaServiceTest.php),
+    [`e2e/seo.spec.js`](../e2e/seo.spec.js), and
+    [`e2e/upload.spec.js`](../e2e/upload.spec.js).

@@ -969,13 +969,35 @@ body, html {
   margin-bottom: 1rem;
 }
 
-.btn-toggle-details-full {
-  width: 100%;
-  font-size: 0.7rem;
+.visit-details-disclosure {
+  margin-top: 0.5rem;
 }
 
-.visit-details-collapsible {
+summary.btn.visit-details-summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 100%;
+  font-size: 0.7rem;
+  padding: 0.5rem 0.75rem;
+  list-style: none;
+}
+
+summary.btn.visit-details-summary::-webkit-details-marker {
   display: none;
+}
+
+summary.btn.visit-details-summary::after {
+  content: '▸';
+  font-size: 0.75rem;
+}
+
+.visit-details-disclosure[open] > summary.btn.visit-details-summary::after {
+  content: '▾';
+}
+
+.visit-details-body {
   margin-top: 1rem;
   padding-top: 1rem;
   border-top: 1px dashed #444;
@@ -1679,6 +1701,33 @@ body, html {
 .btn.btn-deny {
   border-color: var(--accent-red);
   color: var(--accent-red);
+}
+
+@media (max-width: 768px) {
+  .cookie-banner {
+    bottom: calc(0.5rem + env(safe-area-inset-bottom));
+    left: 0.5rem;
+    right: 0.5rem;
+    padding: 0.55rem 0.7rem;
+    gap: 0.6rem;
+  }
+
+  .cookie-text {
+    font-size: 0.72rem;
+    line-height: 1.25;
+  }
+
+  .cookie-buttons {
+    gap: 0.4rem;
+    flex-shrink: 0;
+  }
+
+  .cookie-banner .btn {
+    width: auto;
+    padding: 0.4rem 0.65rem;
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
 }
 
 /* -------------------------------------------------------------------------
@@ -3651,10 +3700,6 @@ body, html {
   background: transparent;
   color: var(--accent-red);
   border: 1px solid var(--accent-red);
-}
-
-.visit-details-collapsible.expanded {
-  display: block;
 }
 
 .photo-dragging {
