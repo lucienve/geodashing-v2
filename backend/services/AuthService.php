@@ -132,6 +132,28 @@ class AuthService
     }
 
     /**
+     * Checks whether the specified user account is marked verified in the database.
+     *
+     * @param int $userId The user's database ID.
+     * @return bool True if the user exists and is verified, false otherwise.
+     */
+    public function isUserVerified(int $userId): bool
+    {
+        try {
+            $stmt = $this->db->prepare(
+                "SELECT is_verified FROM users WHERE id = :id LIMIT 1"
+            );
+            $stmt->execute([':id' => $userId]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            return is_array($row) && !empty($row['is_verified']);
+        } catch (PDOException $e) {
+            error_log("Verification Status Check Error: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
      * Regenerates the verification token and resends the verification email.
      *
      * @param int $userId The authenticated user's ID.

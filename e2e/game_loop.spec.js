@@ -110,13 +110,19 @@ test.describe('Core Functional Game Loop', () => {
       page.click('#btn-submit-signup'),
     ]);
 
+    // Wait for the post-signup page reload to finish cleanly before verifying in DB
+    await expect(page.locator('#verify-pane')).toBeVisible({ timeout: 10000 });
+
     const { execSync } = require('child_process');
     execSync(
       `mysql -h 127.0.0.1 -u geodashing_test -pgeodashing_test_secure_pass geodashing_test -e "UPDATE users SET is_verified = 1 WHERE username = '${dynamicUser}';"`,
     );
 
-    // Wait for the post-signup page reload to finish cleanly before navigating
-    await expect(page.locator('#verify-pane')).toBeVisible({ timeout: 10000 });
+    await page.evaluate(async () => {
+      if (typeof window.updateAuthState === 'function') {
+        await window.updateAuthState();
+      }
+    });
     await page.goto('/#home');
     await page.waitForURL('**/#home', { timeout: 5000 });
 
@@ -186,14 +192,20 @@ test.describe('Core Functional Game Loop', () => {
 
     await expect(responseBody.status).toBe('success');
 
+    // Wait for the post-signup page reload to finish cleanly before verifying in DB
+    await expect(page.locator('#verify-pane')).toBeVisible({ timeout: 10000 });
+
     // Explicitly bypass Email Verification constraint with a fast DB hit to ensure our dynamic user is authorized to play.
     const { execSync } = require('child_process');
     execSync(
       `mysql -h 127.0.0.1 -u geodashing_test -pgeodashing_test_secure_pass geodashing_test -e "UPDATE users SET is_verified = 1 WHERE username = '${dynamicUser}';"`,
     );
 
-    // Wait for the post-signup page reload to finish cleanly before navigating
-    await expect(page.locator('#verify-pane')).toBeVisible({ timeout: 10000 });
+    await page.evaluate(async () => {
+      if (typeof window.updateAuthState === 'function') {
+        await window.updateAuthState();
+      }
+    });
     await page.goto('/#home');
     await page.waitForURL('**/#home', { timeout: 5000 });
 

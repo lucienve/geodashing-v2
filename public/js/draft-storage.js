@@ -193,27 +193,43 @@
     }
 
     return new Promise((resolve) => {
+      let settled = false;
+      const settle = (val) => {
+        if (!settled) {
+          settled = true;
+          resolve(val);
+        }
+      };
+
       try {
         const transaction = db.transaction([STORE_NAME], 'readwrite');
         const store = transaction.objectStore(STORE_NAME);
-        const request = store.put(record);
+        store.put(record);
 
-        request.onsuccess = () => resolve(true);
-
-        request.onerror = (event) => {
-          const error = event.target.error;
+        const handleSaveFailure = (event, actionLabel) => {
+          const error =
+            transaction.error || (event.target && event.target.error);
           if (error && error.name === 'QuotaExceededError') {
             console.warn(
               'DraftStorage: Device storage quota exceeded while saving draft.',
             );
           } else {
-            console.warn('DraftStorage: Failed to persist draft.', error);
+            console.warn(
+              `DraftStorage: Failed to persist draft (${actionLabel}).`,
+              error,
+            );
           }
-          resolve(false);
+          settle(false);
         };
+
+        transaction.oncomplete = () => settle(true);
+        transaction.onerror = (event) =>
+          handleSaveFailure(event, 'transaction error');
+        transaction.onabort = (event) =>
+          handleSaveFailure(event, 'transaction aborted');
       } catch (err) {
         console.warn('DraftStorage: Error creating save transaction.', err);
-        resolve(false);
+        settle(false);
       }
     });
   }
@@ -278,23 +294,37 @@
     }
 
     return new Promise((resolve) => {
+      let settled = false;
+      const settle = (val) => {
+        if (!settled) {
+          settled = true;
+          resolve(val);
+        }
+      };
+
       try {
         const transaction = db.transaction([STORE_NAME], 'readwrite');
         const store = transaction.objectStore(STORE_NAME);
-        const request = store.delete(dashpointId);
+        store.delete(dashpointId);
 
-        request.onsuccess = () => resolve(true);
-
-        request.onerror = (event) => {
+        transaction.oncomplete = () => settle(true);
+        transaction.onerror = (event) => {
           console.warn(
             'DraftStorage: Failed to delete draft.',
-            event.target.error,
+            transaction.error || (event.target && event.target.error),
           );
-          resolve(false);
+          settle(false);
+        };
+        transaction.onabort = (event) => {
+          console.warn(
+            'DraftStorage: Delete draft transaction aborted.',
+            transaction.error || (event.target && event.target.error),
+          );
+          settle(false);
         };
       } catch (err) {
         console.warn('DraftStorage: Error creating delete transaction.', err);
-        resolve(false);
+        settle(false);
       }
     });
   }
@@ -361,18 +391,33 @@
     }
 
     return new Promise((resolve) => {
+      let settled = false;
+      const settle = (count) => {
+        if (!settled) {
+          settled = true;
+          resolve(count);
+        }
+      };
+
       try {
         const transaction = db.transaction([STORE_NAME], 'readwrite');
         const store = transaction.objectStore(STORE_NAME);
         const request = store.openCursor();
 
-        transaction.oncomplete = () => resolve(prunedCount);
+        transaction.oncomplete = () => settle(prunedCount);
         transaction.onerror = (event) => {
           console.warn(
             'DraftStorage: Transaction error during draft pruning.',
-            event.target.error,
+            transaction.error || (event.target && event.target.error),
           );
-          resolve(prunedCount);
+          settle(prunedCount);
+        };
+        transaction.onabort = (event) => {
+          console.warn(
+            'DraftStorage: Transaction aborted during draft pruning.',
+            transaction.error || (event.target && event.target.error),
+          );
+          settle(prunedCount);
         };
 
         request.onsuccess = (event) => {
@@ -396,11 +441,11 @@
             'DraftStorage: Error opening pruning cursor.',
             event.target.error,
           );
-          resolve(prunedCount);
+          settle(prunedCount);
         };
       } catch (err) {
         console.warn('DraftStorage: Error creating pruning transaction.', err);
-        resolve(prunedCount);
+        settle(prunedCount);
       }
     });
   }
@@ -419,15 +464,24 @@
     }
 
     return new Promise((resolve) => {
+      let settled = false;
+      const settle = (val) => {
+        if (!settled) {
+          settled = true;
+          resolve(val);
+        }
+      };
+
       try {
         const transaction = db.transaction([STORE_NAME], 'readwrite');
         const store = transaction.objectStore(STORE_NAME);
-        const request = store.clear();
+        store.clear();
 
-        request.onsuccess = () => resolve(true);
-        request.onerror = () => resolve(false);
+        transaction.oncomplete = () => settle(true);
+        transaction.onerror = () => settle(false);
+        transaction.onabort = () => settle(false);
       } catch (_err) {
-        resolve(false);
+        settle(false);
       }
     });
   }

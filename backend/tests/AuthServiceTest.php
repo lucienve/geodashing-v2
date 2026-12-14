@@ -281,4 +281,54 @@ class AuthServiceTest extends TestCase
         $this->assertEquals('success', $result['status']);
         $this->assertEquals('Password updated. You may now login.', $result['message']);
     }
+
+    /**
+     * Verifies isUserVerified returns true when the database flag is 1.
+     */
+    #[Test]
+    public function isUserVerifiedReturnsTrueWhenVerifiedInDatabase(): void
+    {
+        $stmtMock = $this->createStub(PDOStatement::class);
+        $stmtMock->method('fetch')->willReturn(['is_verified' => 1]);
+        $this->pdoMock->method('prepare')->willReturn($stmtMock);
+
+        $this->assertTrue($this->authService->isUserVerified(42));
+    }
+
+    /**
+     * Verifies isUserVerified returns false when the database flag is 0.
+     */
+    #[Test]
+    public function isUserVerifiedReturnsFalseWhenUnverifiedInDatabase(): void
+    {
+        $stmtMock = $this->createStub(PDOStatement::class);
+        $stmtMock->method('fetch')->willReturn(['is_verified' => 0]);
+        $this->pdoMock->method('prepare')->willReturn($stmtMock);
+
+        $this->assertFalse($this->authService->isUserVerified(42));
+    }
+
+    /**
+     * Verifies isUserVerified returns false when the user record is missing.
+     */
+    #[Test]
+    public function isUserVerifiedReturnsFalseWhenUserNotFound(): void
+    {
+        $stmtMock = $this->createStub(PDOStatement::class);
+        $stmtMock->method('fetch')->willReturn(false);
+        $this->pdoMock->method('prepare')->willReturn($stmtMock);
+
+        $this->assertFalse($this->authService->isUserVerified(999));
+    }
+
+    /**
+     * Verifies isUserVerified fails gracefully and returns false on PDOException.
+     */
+    #[Test]
+    public function isUserVerifiedReturnsFalseOnDatabaseError(): void
+    {
+        $this->pdoMock->method('prepare')->willThrowException(new PDOException('DB failure'));
+
+        $this->assertFalse($this->authService->isUserVerified(42));
+    }
 }

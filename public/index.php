@@ -171,6 +171,7 @@ $esc = static fn(string $value): string => htmlspecialchars(
 
     <!-- Google Maps JS API -->
     <script
+        async
         src="https://maps.googleapis.com/maps/api/js?key=AIzaSyBDJBkvgGtuwxwadQc4-T13K5Ifg_HcFDg&callback=initMap&loading=async&libraries=marker"></script>
 </body>
 

@@ -133,6 +133,10 @@ if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? '')) {
 
             // Return current session state to the SPA
             if (isset($_SESSION['user_id']) && isset($_SESSION['username'])) {
+                if (empty($_SESSION['is_verified']) && $authService->isUserVerified((int) $_SESSION['user_id'])) {
+                    $_SESSION['is_verified'] = 1;
+                }
+
                 if ($gameId !== null) {
                     $stmtRerolls = $db->prepare(
                         "SELECT COUNT(*) AS user_reroll_count "

@@ -999,6 +999,15 @@ function initGameContext() {
         }
 
         window.setGameContext(targetGameId, { triggerRouteUpdate: false });
+        const bootRoute = window.currentResolvedRoute || window.location.hash;
+        if (
+          (bootRoute === '' ||
+            bootRoute === '#home' ||
+            bootRoute.startsWith('#home?')) &&
+          typeof window.refreshMapBounds === 'function'
+        ) {
+          window.refreshMapBounds();
+        }
       }
     })
     .catch((_err) =>

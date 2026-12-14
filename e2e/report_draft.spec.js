@@ -314,12 +314,26 @@ test.describe('Report Draft Auto-Save and Restoration', () => {
     const responseBody = await response.json();
     expect(responseBody.status).toBe('success');
 
+    await expect(page.locator('#verify-pane')).toBeVisible({ timeout: 10000 });
+
     const { execSync } = require('child_process');
     execSync(
       `mysql -h 127.0.0.1 -u geodashing_test -pgeodashing_test_secure_pass geodashing_test -e "UPDATE users SET is_verified = 1 WHERE username = '${dynamicUser}';"`,
     );
 
-    await expect(page.locator('#verify-pane')).toBeVisible({ timeout: 10000 });
+    await page.evaluate(async () => {
+      if (typeof window.updateAuthState === 'function') {
+        await window.updateAuthState();
+      }
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => window.currentUser && Number(window.currentUser.is_verified),
+        ),
+      )
+      .toBe(1);
+
     await page.goto('/#home');
     await page.waitForURL('**/#home', { timeout: 5000 });
 
