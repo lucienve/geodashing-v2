@@ -16,8 +16,6 @@ test.describe('Photo Upload Integration', () => {
   test('Successful Photo Upload to Local GCS Emulator', async ({
     page,
   }, testInfo) => {
-    test.setTimeout(60000);
-
     // Guarantee parallel test isolation
     const dynamicUser = `Uploader_${Date.now()}_${testInfo.workerIndex}`;
     const dynamicPass = `SecurePass123!`;
@@ -131,8 +129,6 @@ test.describe('Photo Upload Integration', () => {
   test('Photo Upload with Captions and Verification', async ({
     page,
   }, testInfo) => {
-    test.setTimeout(60000);
-
     const dynamicUser = `Captioneer_${Date.now()}_${testInfo.workerIndex}`;
     const dynamicPass = `SecurePass123!`;
 

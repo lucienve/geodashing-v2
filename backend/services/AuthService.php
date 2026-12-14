@@ -154,6 +154,29 @@ class AuthService
     }
 
     /**
+     * Ensures a CSRF token exists in session and writes the JS-readable CSRF cookie.
+     *
+     * @param bool $regenerate Whether to force-generate a fresh CSRF token.
+     * @return void
+     */
+    public static function syncCsrfCookie(bool $regenerate = false): void
+    {
+        if ($regenerate || empty($_SESSION['csrf_token'])) {
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        }
+
+        if (!headers_sent()) {
+            setcookie('csrf_token', $_SESSION['csrf_token'], [
+                'expires' => time() + 86400 * 30,
+                'path' => '/',
+                'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
+                'httponly' => false,
+                'samesite' => 'Strict'
+            ]);
+        }
+    }
+
+    /**
      * Regenerates the verification token and resends the verification email.
      *
      * @param int $userId The authenticated user's ID.

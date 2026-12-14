@@ -144,6 +144,21 @@ test.describe('Report Draft Auto-Save and Restoration', () => {
     await page.fill('#log-textarea', 'Temporary notes to discard');
     await page.locator('#log-textarea').blur();
 
+    await expect
+      .poll(async () => {
+        const draft = await page.evaluate(async () => {
+          return await window.DraftStorage.getDraft('GD001-AAAA');
+        });
+        return draft
+          ? { lat: draft.lat, lon: draft.lon, notes: draft.notes }
+          : null;
+      })
+      .toEqual({
+        lat: '42.123456',
+        lon: '-71.123456',
+        notes: 'Temporary notes to discard',
+      });
+
     // Reload to trigger restore banner
     await page.reload();
     await page.evaluate(mockGps);
@@ -181,9 +196,31 @@ test.describe('Report Draft Auto-Save and Restoration', () => {
     await page.goto('/#report?id=GD001-AAAA');
     await expect(page.locator('#dashpoint_id')).toHaveValue('GD001-AAAA');
 
-    // Type into textarea and immediately trigger blur
+    // Type into textarea and immediately trigger blur while timing the draftSaved event
     await page.fill('#log-textarea', 'Rapid note entry');
-    await page.locator('#log-textarea').blur();
+    const saveElapsedMs = await page.evaluate(() => {
+      return new Promise((resolve, reject) => {
+        const start = performance.now();
+        const onDraftSaved = (ev) => {
+          if (ev.detail && ev.detail.dashpointId === 'GD001-AAAA') {
+            clearTimeout(timeoutId);
+            document.removeEventListener('draftSaved', onDraftSaved);
+            resolve(performance.now() - start);
+          }
+        };
+        const timeoutId = setTimeout(() => {
+          document.removeEventListener('draftSaved', onDraftSaved);
+          reject(new Error('Timed out waiting for draftSaved event on blur'));
+        }, 2000);
+        document.addEventListener('draftSaved', onDraftSaved);
+        const textarea = document.getElementById('log-textarea');
+        textarea.focus();
+        textarea.blur();
+      });
+    });
+
+    // Verify immediate blur flush committed before the 500ms debounce window
+    expect(saveElapsedMs).toBeLessThan(500);
 
     // Check storage immediately without waiting 500ms debounce
     const savedDraft = await page.evaluate(async () => {
@@ -293,8 +330,6 @@ test.describe('Report Draft Auto-Save and Restoration', () => {
   test('Simulated Mad Dash: captures at point of approach, restores after reload, successfully submits, and cleans draft', async ({
     page,
   }, testInfo) => {
-    test.setTimeout(60000);
-
     const dynamicUser = `MadDasher_${Date.now()}_${testInfo.workerIndex}`;
     const dynamicPass = `SecurePass123!`;
 
@@ -353,6 +388,25 @@ test.describe('Report Draft Auto-Save and Restoration', () => {
     );
     await page.setInputFiles('#input-photos', imagePath);
     await expect(page.locator('.photo-preview-item')).toHaveCount(1);
+
+    await expect
+      .poll(async () => {
+        const draft = await page.evaluate(async () => {
+          return await window.DraftStorage.getDraft('GD001-AAAA');
+        });
+        return draft
+          ? {
+              lat: draft.lat,
+              lon: draft.lon,
+              photoCount: Array.isArray(draft.photos) ? draft.photos.length : 0,
+            }
+          : null;
+      })
+      .toEqual({
+        lat: '40.712800',
+        lon: '-74.006000',
+        photoCount: 1,
+      });
 
     // 5. Dasher drives away to a safe spot; browser reloads or user navigates
     await page.reload();

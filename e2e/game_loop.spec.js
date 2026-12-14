@@ -154,8 +154,6 @@ test.describe('Core Functional Game Loop', () => {
   test('Successful Dashpoint Log and Ledger Verification', async ({
     page,
   }, testInfo) => {
-    test.setTimeout(60000);
-
     // Guarantee parallel test isolation without global DELETE statements by creating an account per test.
     const dynamicUser = `Worker_${Date.now()}_${testInfo.workerIndex}`;
     const dynamicPass = `SecurePass123!`;

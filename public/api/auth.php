@@ -47,6 +47,8 @@ if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? '')) {
                 $_SESSION['user_id'] = $result['user_id'];
                 $_SESSION['username'] = $result['username'];
                 $_SESSION['is_verified'] = $result['is_verified'];
+                $_SESSION['last_cookie_refresh'] = time();
+                AuthService::syncCsrfCookie(true);
                 // Clean the raw database keys out of the JSON response payload
                 unset($result['user_id'], $result['username'], $result['is_verified']);
             } else {
@@ -64,6 +66,8 @@ if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? '')) {
                 $_SESSION['user_id'] = $result['user_id'];
                 $_SESSION['username'] = $result['username'];
                 $_SESSION['is_verified'] = $result['is_verified'];
+                $_SESSION['last_cookie_refresh'] = time();
+                AuthService::syncCsrfCookie(true);
                 unset($result['user_id'], $result['username'], $result['is_verified']);
             } else {
                 http_response_code(401);

@@ -35,6 +35,8 @@ try {
         $_SESSION['user_id'] = $result['user_id'];
         $_SESSION['username'] = $result['username'];
         $_SESSION['is_verified'] = 1;
+        $_SESSION['last_cookie_refresh'] = time();
+        AuthService::syncCsrfCookie(true);
 
         // Auto-enroll user in the player mailing list if preference was requested
         if (!empty($result['subscribe_group']) && !empty($result['email'])) {

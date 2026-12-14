@@ -1,14 +1,17 @@
 const { defineConfig, devices } = require('@playwright/test');
+const os = require('os');
 
 module.exports = defineConfig({
   testDir: './e2e',
   fullyParallel: true,
-  retries: 2,
-  workers: process.env.CI ? 2 : undefined,
+  retries: process.env.CI ? 2 : 0,
+  workers: process.env.CI
+    ? 2
+    : Math.min(6, Math.max(2, Math.floor(os.cpus().length / 2))),
   reporter: [['html', { open: 'never' }]],
   use: {
     baseURL: 'http://localhost:8081',
-    trace: 'on-first-retry',
+    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
   },
 
   projects: [

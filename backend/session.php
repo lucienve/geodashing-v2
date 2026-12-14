@@ -6,6 +6,10 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../vendor/autoload.php';
+
+use App\Services\AuthService;
+
 // Set default timezone to UTC for consistent date evaluations across environments
 date_default_timezone_set('UTC');
 
@@ -41,32 +45,30 @@ if ((getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? '')) !== 'testing') {
 // 4. Boot session
 session_start();
 
-// Refresh the session cookie lifetime to implement a 30-day rolling window
-setcookie(session_name(), session_id(), [
-    'expires' => time() + 86400 * 30,
-    'path' => '/',
-    'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
-    'httponly' => true,
-    'samesite' => 'Strict'
-]);
+// Refresh rolling cookies and CSRF state only for authenticated sessions so
+// unauthenticated background probes cannot overwrite a newly regenerated session.
+if (!empty($_SESSION['user_id'])) {
+    $now = time();
+    $lastRefresh = (int) ($_SESSION['last_cookie_refresh'] ?? 0);
+    if ($lastRefresh === 0 || ($now - $lastRefresh) >= 3600) {
+        setcookie(session_name(), session_id(), [
+            'expires' => $now + 86400 * 30,
+            'path' => '/',
+            'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
+            'httponly' => true,
+            'samesite' => 'Strict'
+        ]);
+        $_SESSION['last_cookie_refresh'] = $now;
+    }
 
-// Force a session write to update the server-side session file's modification time
-// This prevents read-only sessions from being garbage collected after 30 days
-$_SESSION['last_activity'] = time();
+    // Force a session write to update the server-side session file's modification time
+    // This prevents read-only sessions from being garbage collected after 30 days
+    $_SESSION['last_activity'] = $now;
 
-// 5. CSRF Token Generation
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    if (empty($_SESSION['csrf_token']) || ($_COOKIE['csrf_token'] ?? '') !== $_SESSION['csrf_token']) {
+        AuthService::syncCsrfCookie();
+    }
 }
-
-// Write the CSRF Token down into an accessible JavaScript cookie (HttpOnly = false)
-setcookie('csrf_token', $_SESSION['csrf_token'], [
-    'expires' => time() + 86400 * 30,
-    'path' => '/',
-    'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
-    'httponly' => false,
-    'samesite' => 'Strict'
-]);
 
 // 6. POST Request size limit validation
 $contentLength = isset($_SERVER['CONTENT_LENGTH']) ? (int)$_SERVER['CONTENT_LENGTH'] : 0;
