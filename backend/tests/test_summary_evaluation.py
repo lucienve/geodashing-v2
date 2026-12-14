@@ -2,20 +2,17 @@
 
 import html.parser
 import json
+import logging
 import os
 import re
+import unittest.mock
 
 import google.genai
+import google.genai.interactions
 import pydantic
 import pytest
 
 import backend.scripts.generate_summary
-
-# Skip all tests in this module unless RUN_LIVE_API_EVAL=1 is set in the environment
-pytestmark = pytest.mark.skipif(
-    os.environ.get("RUN_LIVE_API_EVAL") != "1",
-    reason="Live Gemini API evaluation runs on-demand only. "
-    "Set RUN_LIVE_API_EVAL=1 to execute.")
 
 
 class EvaluationResult(pydantic.BaseModel):
@@ -325,7 +322,18 @@ Evaluate the summary and return the scores, justification, and a final verdict. 
             "mime_type": "application/json",
             "schema": EvaluationResult.model_json_schema()
         },
-        generation_config={"thinking_level": thinking_level.lower()})
+        generation_config={"thinking_level": thinking_level.lower()},
+        cache_control={"mode": "off"})
+
+    backend.scripts.generate_summary.log_usage_metrics(
+        interaction,
+        {
+            "operation": "evaluate_summary_quality",
+            "model": judge_model,
+            "thinking_level": thinking_level.lower(),
+            "cache_writes_enabled": False,
+        },
+    )
 
     output_text = getattr(interaction, "output_text", None)
     if not output_text:
@@ -344,6 +352,9 @@ def _load_benchmark_input(exs_d: str, prefix: str) -> str:
         return f.read()
 
 
+@pytest.mark.skipif(os.environ.get("RUN_LIVE_API_EVAL") != "1",
+                    reason="Live Gemini API evaluation runs on-demand only. "
+                    "Set RUN_LIVE_API_EVAL=1 to execute.")
 @pytest.mark.parametrize("prefix", ["game_1", "game_2", "game_4", "game_5"])
 def test_evaluate_benchmark_summary(prefix: str) -> None:
     """Runs the full E2E evaluation against a benchmark case."""
@@ -374,7 +385,15 @@ def test_evaluate_benchmark_summary(prefix: str) -> None:
         inst_p = os.path.join(c_dir,
                               '../../data/summary_system_instructions.txt')
         generated_html = backend.scripts.generate_summary.generate_summary(
-            client, ai_config, inst_p, exs_d, prompt)
+            client,
+            ai_config,
+            {
+                "instructions_path": inst_p,
+                "examples_dir": exs_d,
+            },
+            prompt,
+            enable_cache_writes=True,
+        )
 
         assert generated_html, "Candidate model returned an empty summary"
 
@@ -409,3 +428,52 @@ def test_evaluate_benchmark_summary(prefix: str) -> None:
 
     finally:
         backend.scripts.generate_summary.cleanup_upload_context(upload_context)
+
+
+def test_evaluate_summary_quality_disables_cache_writes(
+        caplog: pytest.LogCaptureFixture) -> None:
+    """Verify judge calls opt out of cache writes and log structured usage."""
+    mock_client = unittest.mock.MagicMock(spec=google.genai.Client)
+    mock_interaction = mock_client.interactions.create.return_value
+    mock_interaction.output_text = json.dumps({
+        "tone_score": 5,
+        "accuracy_score": 5,
+        "narrative_quality": 4,
+        "justification": "Accurate and engaging.",
+        "passed": True,
+    })
+    mock_interaction.usage = google.genai.interactions.Usage(
+        total_input_tokens=10000,
+        total_cached_tokens=0,
+        total_output_tokens=120,
+        total_thought_tokens=80,
+    )
+
+    with caplog.at_level(logging.INFO,
+                         logger="backend.scripts.generate_summary"):
+        result = evaluate_summary_quality(mock_client, "gemini-4-carbon",
+                                          "raw logs", "<h2>Results:</h2>")
+
+    assert result.passed is True
+    assert result.tone_score == 5
+    mock_client.interactions.create.assert_called_once_with(
+        model="gemini-4-carbon",
+        input=unittest.mock.ANY,
+        response_format={
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": EvaluationResult.model_json_schema(),
+        },
+        generation_config={"thinking_level": "medium"},
+        cache_control={"mode": "off"},
+    )
+    usage_records = [
+        r for r in caplog.records
+        if getattr(r, "json_fields", {}).get("event") == "gemini_usage"
+    ]
+    assert len(usage_records) == 1
+    fields = getattr(usage_records[0], "json_fields")
+    assert fields["operation"] == "evaluate_summary_quality"
+    assert fields["model"] == "gemini-4-carbon"
+    assert fields["cache_writes_enabled"] is False
+    assert fields["total_input_tokens"] == 10000

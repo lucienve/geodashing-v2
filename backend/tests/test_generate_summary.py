@@ -1,9 +1,11 @@
 """Unit tests for generate_summary.py."""
 
 import http.client
+import logging
 import unittest.mock
 
 import google.genai
+import google.genai.interactions
 import google.genai.types
 import google.oauth2.service_account
 import pytest
@@ -264,8 +266,12 @@ def test_generate_summary(mock_load_chat: unittest.mock.MagicMock,
         "my prompt"
     }]
     ai_config: dict[str, str | None] = {"model_name": "m1"}
+    prompt_sources: backend.scripts.generate_summary.PromptSources = {
+        "instructions_path": "sys.txt",
+        "examples_dir": "/fake/dir",
+    }
     result = backend.scripts.generate_summary.generate_summary(
-        mock_client, ai_config, "sys.txt", "/fake/dir", prompt_items)
+        mock_client, ai_config, prompt_sources, prompt_items)
 
     assert result == "generated HTML"
     mock_load_sys.assert_called_once_with("sys.txt")
@@ -277,7 +283,8 @@ def test_generate_summary(mock_load_chat: unittest.mock.MagicMock,
             "type": "user_input",
             "content": prompt_items
         }],
-        generation_config={"thinking_level": "high"})
+        generation_config={"thinking_level": "high"},
+        cache_control={"mode": "off"})
 
     mock_client.interactions.create.reset_mock()
     mock_load_chat.return_value = []
@@ -287,7 +294,7 @@ def test_generate_summary(mock_load_chat: unittest.mock.MagicMock,
     }
     backend.scripts.generate_summary.generate_summary(mock_client,
                                                       ai_config_custom,
-                                                      "sys.txt", "/fake/dir",
+                                                      prompt_sources,
                                                       prompt_items)
     mock_client.interactions.create.assert_called_once_with(
         model="m1",
@@ -296,7 +303,190 @@ def test_generate_summary(mock_load_chat: unittest.mock.MagicMock,
             "type": "user_input",
             "content": prompt_items
         }],
-        generation_config={"thinking_level": "medium"})
+        generation_config={"thinking_level": "medium"},
+        cache_control={"mode": "off"})
+
+    mock_client.interactions.create.reset_mock()
+    mock_load_chat.return_value = []
+    backend.scripts.generate_summary.generate_summary(
+        mock_client,
+        ai_config,
+        prompt_sources,
+        prompt_items,
+        enable_cache_writes=True,
+    )
+    mock_client.interactions.create.assert_called_once_with(
+        model="m1",
+        system_instruction="sys inst",
+        input=[{
+            "type": "user_input",
+            "content": prompt_items
+        }],
+        generation_config={"thinking_level": "high"})
+
+
+def test_log_usage_metrics_with_cache_hits_and_modalities(
+        caplog: pytest.LogCaptureFixture) -> None:
+    """Verify log_usage_metrics emits structured json_fields with modality data."""
+    interaction = google.genai.interactions.Interaction(
+        id="int-1",
+        status="completed",
+        usage=google.genai.interactions.Usage(
+            total_input_tokens=100000,
+            total_cached_tokens=40000,
+            total_output_tokens=5000,
+            total_thought_tokens=2000,
+            total_tokens=107000,
+            input_tokens_by_modality=[
+                google.genai.interactions.ModalityTokens(modality="text",
+                                                         tokens=50000),
+                google.genai.interactions.ModalityTokens(modality="image",
+                                                         tokens=50000),
+            ],
+            cached_tokens_by_modality=[
+                google.genai.interactions.ModalityTokens(modality="text",
+                                                         tokens=40000),
+            ],
+        ),
+    )
+
+    with caplog.at_level(logging.INFO,
+                         logger="backend.scripts.generate_summary"):
+        backend.scripts.generate_summary.log_usage_metrics(
+            interaction,
+            {
+                "operation": "generate_summary",
+                "model": "gemini-4-hydrogen",
+                "thinking_level": "high",
+                "cache_writes_enabled": True,
+            },
+        )
+
+    assert len(caplog.records) == 1
+    record = caplog.records[0]
+    assert "hit_rate=40.0%" in record.message
+    assert "cache_writes=enabled" in record.message
+    fields = getattr(record, "json_fields")
+    assert fields == {
+        "event": "gemini_usage",
+        "operation": "generate_summary",
+        "model": "gemini-4-hydrogen",
+        "thinking_level": "high",
+        "cache_writes_enabled": True,
+        "total_input_tokens": 100000,
+        "total_cached_tokens": 40000,
+        "uncached_input_tokens": 60000,
+        "cache_hit_rate_pct": 40.0,
+        "total_output_tokens": 5000,
+        "total_thought_tokens": 2000,
+        "total_tokens": 107000,
+        "input_tokens_by_modality": {
+            "text": 50000,
+            "image": 50000,
+        },
+        "cached_tokens_by_modality": {
+            "text": 40000,
+        },
+    }
+
+
+def test_log_usage_metrics_cold_cache_none_fields(
+        caplog: pytest.LogCaptureFixture) -> None:
+    """Verify None optional counters default to 0 on cold-cache production runs."""
+    interaction = google.genai.interactions.Interaction(
+        id="int-2",
+        status="completed",
+        usage=google.genai.interactions.Usage(
+            total_input_tokens=90000,
+            total_cached_tokens=None,
+            total_output_tokens=6000,
+            total_thought_tokens=None,
+        ),
+    )
+
+    with caplog.at_level(logging.INFO,
+                         logger="backend.scripts.generate_summary"):
+        backend.scripts.generate_summary.log_usage_metrics(
+            interaction,
+            {
+                "operation": "generate_summary",
+                "model": "gemini-4-hydrogen",
+                "thinking_level": "high",
+                "cache_writes_enabled": False,
+            },
+        )
+
+    assert len(caplog.records) == 1
+    fields = getattr(caplog.records[0], "json_fields")
+    assert fields["cache_writes_enabled"] is False
+    assert fields["total_cached_tokens"] == 0
+    assert fields["uncached_input_tokens"] == 90000
+    assert fields["total_thought_tokens"] == 0
+    assert fields["cache_hit_rate_pct"] == 0.0
+
+
+def test_log_usage_metrics_zero_input_guard(
+        caplog: pytest.LogCaptureFixture) -> None:
+    """Verify zero total_input_tokens avoids division by zero."""
+    interaction = google.genai.interactions.Interaction(
+        id="int-3",
+        status="completed",
+        usage=google.genai.interactions.Usage(
+            total_input_tokens=0,
+            total_cached_tokens=0,
+            total_output_tokens=0,
+            total_thought_tokens=0,
+        ),
+    )
+
+    with caplog.at_level(logging.INFO,
+                         logger="backend.scripts.generate_summary"):
+        backend.scripts.generate_summary.log_usage_metrics(
+            interaction,
+            {
+                "operation": "generate_summary",
+                "model": "gemini-4-hydrogen",
+                "thinking_level": "high",
+                "cache_writes_enabled": False,
+            },
+        )
+
+    assert len(caplog.records) == 1
+    fields = getattr(caplog.records[0], "json_fields")
+    assert fields["cache_hit_rate_pct"] == 0.0
+    assert fields["uncached_input_tokens"] == 0
+
+
+def test_log_usage_metrics_skips_missing_or_invalid_usage(
+        caplog: pytest.LogCaptureFixture) -> None:
+    """Verify missing usage or non-int mock/bool counters fail gracefully."""
+    ctx: backend.scripts.generate_summary.UsageLogContext = {
+        "operation": "generate_summary",
+        "model": "gemini-4-hydrogen",
+        "thinking_level": "high",
+        "cache_writes_enabled": False,
+    }
+    no_usage = google.genai.interactions.Interaction(id="int-4",
+                                                     status="completed",
+                                                     usage=None)
+    missing_attr = unittest.mock.MagicMock(spec=object)
+    unspecced_mock = unittest.mock.MagicMock()
+    bool_usage = unittest.mock.MagicMock()
+    bool_usage.usage = unittest.mock.MagicMock(
+        total_input_tokens=True,
+        total_cached_tokens=0,
+        total_output_tokens=0,
+        total_thought_tokens=0,
+    )
+
+    with caplog.at_level(logging.INFO,
+                         logger="backend.scripts.generate_summary"):
+        backend.scripts.generate_summary.log_usage_metrics(no_usage, ctx)
+        backend.scripts.generate_summary.log_usage_metrics(missing_attr, ctx)
+        backend.scripts.generate_summary.log_usage_metrics(unspecced_mock, ctx)
+        backend.scripts.generate_summary.log_usage_metrics(bool_usage, ctx)
+
+    assert not caplog.records
 
 
 @unittest.mock.patch("backend.scripts.generate_summary.os.path.exists",

@@ -3204,3 +3204,43 @@ geographic games where they are tasked with reaching randomly generated
     [`e2e/seo.spec.js`](../e2e/seo.spec.js) covering `robots.txt`,
     `X-Robots-Tag`, `sitemap.xml`, `/?dashpoint=...`, `/?summary=...`,
     `/?profile=...`, and `localhost` GA4 suppression.
+
+### 114. Gemini 4 Context Caching Opt-Out & Structured Usage Telemetry
+
+- **SDK Upgrade (`google-genai >= 3.9.0`)**:
+  - Bumped `google-genai` in [`pyproject.toml`](../pyproject.toml) and
+    [`uv.lock`](../uv.lock) to `>=3.9.0` to adopt typed request-level
+    `cache_control` support on `client.interactions.create()`.
+- **Workload-Specific Gemini 4 Cache-Write Policy**:
+  - Updated `generate_summary()` in
+    [`backend/scripts/generate_summary.py`](../backend/scripts/generate_summary.py)
+    to accept `PromptSources` and `*, enable_cache_writes: bool = False`,
+    defaulting single-shot monthly production runs to
+    `cache_control={"mode": "off"}` (paying `1.0x` input instead of the January
+    12, 2027 `1.25x` cache-write rate for one-off prefixes).
+  - Updated
+    [`backend/tests/test_summary_evaluation.py`](../backend/tests/test_summary_evaluation.py)
+    to pass `enable_cache_writes=True` for candidate generation across the four
+    benchmark games while passing `cache_control={"mode": "off"}`
+    unconditionally for the LLM-as-a-Judge (`evaluate_summary_quality()`), whose
+    short rubric sits below Gemini 4's 4,096-token caching floor.
+  - Note that running the live evaluation suite sequentially (`pytest` without
+    `-n auto`) is what realizes prefix cache hits across the benchmark games
+    within Gemini 4's 5-minute TTL.
+- **Structured Cloud Logging Usage Telemetry**:
+  - Added `log_usage_metrics()` and `UsageLogContext` in
+    [`backend/scripts/generate_summary.py`](../backend/scripts/generate_summary.py)
+    to emit `INFO` log entries with `extra={"json_fields": ...}`
+    (`jsonPayload.event="gemini_usage"` in `geodashing-scripts`), capturing
+    model, `thinking_level`, `cache_writes_enabled`, token counts (input,
+    cached, uncached, output, thought), `cache_hit_rate_pct`, and per-modality
+    breakdowns.
+  - Operational notes: the `geodashing` Cloud Logging bucket defined in
+    [`terraform/main.tf`](../terraform/main.tf) retains entries for 90 days, and
+    [`backend/scripts/logging_utils.py`](../backend/scripts/logging_utils.py)
+    keeps Cloud Logging disabled during `pytest` runs (`PYTEST_CURRENT_TEST`),
+    so evaluation telemetry logs locally unless run outside `pytest`.
+  - Updated mocked unit tests in
+    [`backend/tests/test_generate_summary.py`](../backend/tests/test_generate_summary.py)
+    and
+    [`backend/tests/test_summary_evaluation.py`](../backend/tests/test_summary_evaluation.py).

@@ -1,6 +1,7 @@
 """Script to generate a game summary using Gemini via API key or ADC."""
 
 import argparse
+import collections.abc
 import configparser
 import json
 import os
@@ -69,6 +70,20 @@ class UploadContext(typing.TypedDict):
     client: google.genai.Client
     local_temp_files: list[str]
     uploaded_ai_files: list[google.genai.types.File]
+
+
+class PromptSources(typing.TypedDict):
+    """Filesystem paths for static system instructions and few-shot examples."""
+    instructions_path: str
+    examples_dir: str
+
+
+class UsageLogContext(typing.TypedDict):
+    """Metadata attached to structured Gemini usage and cache telemetry logs."""
+    operation: str
+    model: str
+    thinking_level: str
+    cache_writes_enabled: bool
 
 
 def configure_environment(config_path: str) -> dict[str, str | None]:
@@ -437,17 +452,128 @@ def construct_new_data(game_title: str, scores: list[tuple[str, int]],
     return parts
 
 
+def _is_real_int(value: typing.Any) -> typing.TypeGuard[int]:
+    """Returns True when value is an int and not a bool."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _parse_optional_int(value: typing.Any) -> int | None:
+    """Normalizes an optional integer token count, defaulting None to zero."""
+    if value is None:
+        return 0
+    if _is_real_int(value):
+        return value
+    return None
+
+
+def _extract_modality_tokens(
+        items: collections.abc.Sequence[typing.Any] | None) -> dict[str, int]:
+    """Extracts per-modality token counts from SDK modality usage entries."""
+    if not items or isinstance(items, (str, bytes)):
+        return {}
+    if not isinstance(items, collections.abc.Sequence):
+        return {}
+    counts: dict[str, int] = {}
+    for item in items:
+        modality = getattr(item, "modality", None)
+        tokens = getattr(item, "tokens", None)
+        if isinstance(modality, str) and modality and _is_real_int(tokens):
+            counts[modality] = tokens
+    return counts
+
+
+def log_usage_metrics(interaction: object, context: UsageLogContext) -> None:
+    """Logs structured token usage and cache-hit metrics for Cloud Logging.
+
+    Emits both a human-readable summary and `json_fields` for Cloud Logging
+    `jsonPayload` queries. Silently returns when `usage` metadata is absent or
+    unpopulated (for example, in unconfigured unit-test mocks).
+    """
+    usage = getattr(interaction, "usage", None)
+    if usage is None:
+        return
+
+    total_input_tokens = getattr(usage, "total_input_tokens", None)
+    if not _is_real_int(total_input_tokens):
+        return
+
+    cached_tokens = _parse_optional_int(
+        getattr(usage, "total_cached_tokens", None))
+    output_tokens = _parse_optional_int(
+        getattr(usage, "total_output_tokens", None))
+    thought_tokens = _parse_optional_int(
+        getattr(usage, "total_thought_tokens", None))
+    if cached_tokens is None or output_tokens is None or thought_tokens is None:
+        return
+
+    uncached_input_tokens = max(total_input_tokens - cached_tokens, 0)
+    cache_hit_rate_pct = round(
+        (cached_tokens / total_input_tokens *
+         100.0) if total_input_tokens > 0 else 0.0,
+        2,
+    )
+
+    json_fields: dict[str, typing.Any] = {
+        "event": "gemini_usage",
+        "operation": context["operation"],
+        "model": context["model"],
+        "thinking_level": context["thinking_level"],
+        "cache_writes_enabled": context["cache_writes_enabled"],
+        "total_input_tokens": total_input_tokens,
+        "total_cached_tokens": cached_tokens,
+        "uncached_input_tokens": uncached_input_tokens,
+        "cache_hit_rate_pct": cache_hit_rate_pct,
+        "total_output_tokens": output_tokens,
+        "total_thought_tokens": thought_tokens,
+    }
+
+    total_tokens = getattr(usage, "total_tokens", None)
+    if _is_real_int(total_tokens):
+        json_fields["total_tokens"] = total_tokens
+
+    input_by_modality = _extract_modality_tokens(
+        getattr(usage, "input_tokens_by_modality", None))
+    if input_by_modality:
+        json_fields["input_tokens_by_modality"] = input_by_modality
+
+    cached_by_modality = _extract_modality_tokens(
+        getattr(usage, "cached_tokens_by_modality", None))
+    if cached_by_modality:
+        json_fields["cached_tokens_by_modality"] = cached_by_modality
+
+    LOGGER.info(
+        "Gemini usage (%s): model=%s thinking=%s cache_writes=%s input=%d "
+        "cached=%d uncached=%d hit_rate=%.1f%% output=%d thought=%d",
+        context["operation"],
+        context["model"],
+        context["thinking_level"],
+        "enabled" if context["cache_writes_enabled"] else "off",
+        total_input_tokens,
+        cached_tokens,
+        uncached_input_tokens,
+        cache_hit_rate_pct,
+        output_tokens,
+        thought_tokens,
+        extra={"json_fields": json_fields},
+    )
+
+
 def generate_summary(client: google.genai.Client,
-                     ai_config: dict[str, str | None], instructions_path: str,
-                     examples_dir: str, prompt: list[ContentItem]) -> str:
+                     ai_config: dict[str, str | None],
+                     prompt_sources: PromptSources,
+                     prompt: list[ContentItem],
+                     *,
+                     enable_cache_writes: bool = False) -> str:
     """Generates an HTML game summary via the Gemini Interactions API.
 
     Args:
         client: Initialized `google.genai.Client`.
         ai_config: Config dict from `configure_environment()`.
-        instructions_path: Path to system instructions text file.
-        examples_dir: Directory containing paired few-shot examples.
+        prompt_sources: Paths to system instructions and few-shot examples.
         prompt: Multimodal prompt parts for the target game.
+        enable_cache_writes: Whether to allow implicit cache writes for this
+            request. Defaults to `False` (`cache_control={"mode": "off"}`) to
+            avoid cache-write surcharges on single-shot runs.
 
     Returns:
         Generated HTML summary fragment.
@@ -459,17 +585,37 @@ def generate_summary(client: google.genai.Client,
     model_name = ai_config.get('model_name')
     if not model_name:
         raise ValueError("model_name must be defined in ai_config")
-    sys_inst = load_system_instructions(instructions_path)
-    steps: list[InteractionStep] = load_chat_history(examples_dir)
+    sys_inst = load_system_instructions(prompt_sources["instructions_path"])
+    steps: list[InteractionStep] = load_chat_history(
+        prompt_sources["examples_dir"])
     steps.append({"type": "user_input", "content": prompt})
 
     thinking_level = (ai_config.get('thinking_level') or 'high').lower()
 
-    interaction = client.interactions.create(
-        model=model_name,
-        system_instruction=sys_inst,
-        input=steps,
-        generation_config={"thinking_level": thinking_level})
+    if enable_cache_writes:
+        interaction = client.interactions.create(
+            model=model_name,
+            system_instruction=sys_inst,
+            input=steps,
+            generation_config={"thinking_level": thinking_level})
+    else:
+        interaction = client.interactions.create(
+            model=model_name,
+            system_instruction=sys_inst,
+            input=steps,
+            generation_config={"thinking_level": thinking_level},
+            cache_control={"mode": "off"})
+
+    log_usage_metrics(
+        interaction,
+        {
+            "operation": "generate_summary",
+            "model": model_name,
+            "thinking_level": thinking_level,
+            "cache_writes_enabled": enable_cache_writes,
+        },
+    )
+
     output_text = getattr(interaction, "output_text", None)
     if output_text is not None:
         return str(output_text)
@@ -544,8 +690,15 @@ def run_summary_generation(args: argparse.Namespace, config_path: str,
     try:
         prompt = construct_new_data(game_data[0], game_data[1], game_data[2],
                                     upload_context)
-        summary_html = generate_summary(client, ai_config, instructions_path,
-                                        examples_dir, prompt)
+        summary_html = generate_summary(
+            client,
+            ai_config,
+            {
+                "instructions_path": instructions_path,
+                "examples_dir": examples_dir,
+            },
+            prompt,
+        )
         write_summary_files(args.output_dir, args.game_id, prompt,
                             summary_html)
     finally:
