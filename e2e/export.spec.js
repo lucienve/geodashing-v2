@@ -52,7 +52,7 @@ test.describe('Export Functionality', () => {
     const downloadPromise = page.waitForEvent('download');
 
     // Trigger export
-    await page.click('#btn-export-gpx', { force: true });
+    await page.click('#btn-export-gpx');
 
     // Wait for download to trigger and complete
     const download = await downloadPromise;
@@ -82,7 +82,7 @@ test.describe('Export Functionality', () => {
     const downloadPromise = page.waitForEvent('download');
 
     // Trigger export
-    await page.click('#btn-export-loc', { force: true });
+    await page.click('#btn-export-loc');
 
     // Wait for download to trigger and complete
     const download = await downloadPromise;
@@ -112,7 +112,7 @@ test.describe('Export Functionality', () => {
     const downloadPromise = page.waitForEvent('download');
 
     // Trigger export
-    await page.click('#btn-export-kml', { force: true });
+    await page.click('#btn-export-kml');
 
     // Wait for download to trigger and complete
     const download = await downloadPromise;
@@ -148,7 +148,7 @@ test.describe('Export Functionality', () => {
     const downloadPromise = page.waitForEvent('download');
 
     // Trigger export
-    await page.click('#btn-export-gpx', { force: true });
+    await page.click('#btn-export-gpx');
 
     // Wait for download to trigger and complete
     const download = await downloadPromise;
@@ -173,7 +173,7 @@ test.describe('Export Functionality', () => {
     await page.fill('#search-e', '-70.0');
     await page.fill('#search-w', '');
 
-    await page.click('#btn-export-gpx', { force: true });
+    await page.click('#btn-export-gpx');
 
     // Verify DOM feedback triggers without navigating
     const feedback = page.locator('#search-feedback');
@@ -203,14 +203,18 @@ test.describe('Export Functionality', () => {
     await page.click('#game-switcher-btn');
     await page.click('#game-switcher-popover [data-game-id="1"]');
 
-    // Ensure the export overlay reflects the new game
+    // Ensure the export overlay reflects the new game and preserves entered bounds
     await expect(page.locator('#export-game-info')).toContainText(
-      'Exporting: Game',
+      'Exporting: Game 1',
     );
+    await expect(page.locator('#search-n')).toHaveValue('55.0');
+    await expect(page.locator('#search-s')).toHaveValue('50.0');
+    await expect(page.locator('#search-e')).toHaveValue('5.0');
+    await expect(page.locator('#search-w')).toHaveValue('-5.0');
 
     // Trigger export
     const downloadPromise = page.waitForEvent('download');
-    await page.click('#btn-export-gpx', { force: true });
+    await page.click('#btn-export-gpx');
 
     // Assert the request/response headers for private non-cacheable export
     const response = await responsePromise;
@@ -260,11 +264,15 @@ test.describe('Export Functionality', () => {
     await page.click('#game-switcher-btn');
     await page.click('#game-switcher-popover [data-game-id="1"]');
     await expect(page.locator('#export-game-info')).toContainText(
-      'Exporting: Game',
+      'Exporting: Game 1',
     );
+    await expect(page.locator('#search-n')).toHaveValue('55.0');
+    await expect(page.locator('#search-s')).toHaveValue('50.0');
+    await expect(page.locator('#search-e')).toHaveValue('5.0');
+    await expect(page.locator('#search-w')).toHaveValue('-5.0');
 
     const downloadPromise = page.waitForEvent('download');
-    await page.click('#btn-export-kml', { force: true });
+    await page.click('#btn-export-kml');
 
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe(
@@ -287,70 +295,40 @@ test.describe('Export Functionality', () => {
     expect(fileContent).toContain('Tag: Blue Star<br>');
   });
 
-  test('Isolates Private Tags Per User for Untagged GPX and KML Exports', async ({
-    browser,
+  test('Preserves Custom Coordinates and Refreshes Route Planner Tags on Game Switch', async ({
+    page,
   }) => {
-    const context = await browser.newContext();
-    const page = await context.newPage();
+    const routeBlock = page.locator('#export-route-block');
+    await expect(routeBlock).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#route-stops-list')).toContainText(
+      'No dashpoints tagged',
+      { timeout: 10000 },
+    );
 
-    try {
-      await page.goto('/#login');
-      await page.fill('#login-username', 'NewUser');
-      await page.fill('#login-password', 'testpass');
+    await page.fill('#search-n', '55.0');
+    await page.fill('#search-s', '50.0');
+    await page.fill('#search-e', '5.0');
+    await page.fill('#search-w', '-5.0');
 
-      await page.evaluate(() => {
-        const style = document.createElement('style');
-        style.innerHTML =
-          '#cookie-consent-banner { display: none !important; }';
-        document.head.appendChild(style);
-      });
+    await expect(page.locator('#game-switcher-btn')).toBeVisible();
+    await page.click('#game-switcher-btn');
+    await page.click('#game-switcher-popover [data-game-id="1"]');
 
-      await Promise.all([
-        page.waitForResponse(
-          (resp) =>
-            resp.url().includes('action=login') && resp.status() === 200,
-        ),
-        page.click('#btn-submit-login'),
-      ]);
-      await page.waitForURL('**/#home');
+    await expect(page.locator('#export-game-info')).toContainText(
+      'Exporting: Game 1',
+    );
+    await expect(page.locator('#search-n')).toHaveValue('55.0');
+    await expect(page.locator('#search-s')).toHaveValue('50.0');
+    await expect(page.locator('#search-e')).toHaveValue('5.0');
+    await expect(page.locator('#search-w')).toHaveValue('-5.0');
 
-      await page.goto('/#search');
-      await expect(page.locator('#btn-export-gpx')).toBeVisible();
-      await expect(page.locator('#export-game-info')).toContainText(
-        'Exporting: Game',
-        { timeout: 10000 },
-      );
-
-      // Select Game 1 (GD000-AAAA is tagged by TestUser, not NewUser)
-      await page.fill('#search-n', '55.0');
-      await page.fill('#search-s', '50.0');
-      await page.fill('#search-e', '5.0');
-      await page.fill('#search-w', '-5.0');
-      await page.click('#game-switcher-btn');
-      await page.click('#game-switcher-popover [data-game-id="1"]');
-
-      const gpxDownloadPromise = page.waitForEvent('download');
-      await page.click('#btn-export-gpx', { force: true });
-      const gpxDownload = await gpxDownloadPromise;
-      const gpxContent = fs.readFileSync(await gpxDownload.path(), 'utf8');
-
-      expect(gpxContent).toContain('<name>GD000-AAAA</name>');
-      expect(gpxContent).toContain('<sym>Waypoint</sym>');
-      expect(gpxContent).not.toContain('xmlns:gd=');
-      expect(gpxContent).not.toContain('Blue Star');
-
-      const kmlDownloadPromise = page.waitForEvent('download');
-      await page.click('#btn-export-kml', { force: true });
-      const kmlDownload = await kmlDownloadPromise;
-      const kmlContent = fs.readFileSync(await kmlDownload.path(), 'utf8');
-
-      expect(kmlContent).toContain('<name>GD000-AAAA</name>');
-      expect(kmlContent).not.toContain('<Style');
-      expect(kmlContent).not.toContain('<ExtendedData>');
-      expect(kmlContent).not.toContain('Blue Star');
-    } finally {
-      await context.close();
-    }
+    await expect(page.locator('#route-mark-count-label')).toHaveText(
+      'Blue Star (1)',
+      { timeout: 10000 },
+    );
+    const stopItems = page.locator('#route-stops-list .route-stop-item');
+    await expect(stopItems).toHaveCount(1);
+    await expect(stopItems.nth(0)).toContainText('GD000-AAAA');
   });
 
   test('Multi-Stop Route Planner UI Visibility and Swatches', async ({
@@ -534,5 +512,75 @@ test.describe('Export Functionality', () => {
     await expect(
       page.locator('#route-stops-list .route-stop-item'),
     ).toHaveCount(2);
+  });
+});
+
+test.describe('Export Tag Isolation', () => {
+  test.setTimeout(90000);
+
+  test('Isolates Private Tags Per User for Untagged GPX and KML Exports', async ({
+    page,
+  }) => {
+    await page.goto('/#login');
+    await page.fill('#login-username', 'NewUser');
+    await page.fill('#login-password', 'testpass');
+
+    // Hide cookie banner unconditionally to prevent interception
+    await page.evaluate(() => {
+      const style = document.createElement('style');
+      style.innerHTML = '#cookie-consent-banner { display: none !important; }';
+      document.head.appendChild(style);
+    });
+
+    await Promise.all([
+      page.waitForResponse(
+        (resp) => resp.url().includes('action=login') && resp.status() === 200,
+      ),
+      page.click('#btn-submit-login'),
+    ]);
+    await page.waitForURL('**/#home');
+
+    await page.goto('/#search');
+    await expect(page.locator('#btn-export-gpx')).toBeVisible();
+    await expect(page.locator('#export-game-info')).toContainText(
+      'Exporting: Game',
+      { timeout: 10000 },
+    );
+
+    // Select Game 1 (GD000-AAAA is tagged by TestUser, not NewUser)
+    await page.fill('#search-n', '55.0');
+    await page.fill('#search-s', '50.0');
+    await page.fill('#search-e', '5.0');
+    await page.fill('#search-w', '-5.0');
+    await page.click('#game-switcher-btn');
+    await page.click('#game-switcher-popover [data-game-id="1"]');
+
+    await expect(page.locator('#export-game-info')).toContainText(
+      'Exporting: Game 1',
+    );
+    await expect(page.locator('#search-n')).toHaveValue('55.0');
+    await expect(page.locator('#search-s')).toHaveValue('50.0');
+    await expect(page.locator('#search-e')).toHaveValue('5.0');
+    await expect(page.locator('#search-w')).toHaveValue('-5.0');
+
+    const gpxDownloadPromise = page.waitForEvent('download');
+    await page.click('#btn-export-gpx');
+    const gpxDownload = await gpxDownloadPromise;
+    const gpxContent = fs.readFileSync(await gpxDownload.path(), 'utf8');
+
+    expect(gpxContent).toContain('<name>GD000-AAAA</name>');
+    expect(gpxContent).toContain('<sym>Waypoint</sym>');
+    expect(gpxContent).not.toContain('xmlns:gd=');
+    expect(gpxContent).not.toContain('Blue Star');
+
+    const kmlDownloadPromise = page.waitForEvent('download');
+    await page.click('#btn-export-kml');
+    const kmlDownload = await kmlDownloadPromise;
+    const kmlContent = fs.readFileSync(await kmlDownload.path(), 'utf8');
+
+    expect(kmlContent).toContain('<name>GD000-AAAA</name>');
+    expect(kmlContent).not.toContain('<Style');
+    expect(kmlContent).not.toContain('<ExtendedData>');
+    expect(kmlContent).not.toContain('Blue Star');
   });
 });

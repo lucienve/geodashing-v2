@@ -3280,3 +3280,33 @@ geographic games where they are tasked with reaching randomly generated
     [`backend/tests/SeoMetaServiceTest.php`](../backend/tests/SeoMetaServiceTest.php),
     [`e2e/seo.spec.js`](../e2e/seo.spec.js), and
     [`e2e/upload.spec.js`](../e2e/upload.spec.js).
+
+### 116. In-Place Export Game Switching, Async Route/Tag Race Guards & E2E Stabilization
+
+- **In-Place `#search` Game Context Updates & Async Race Guards**:
+  - Added `routeLoadSeq` and `routeTransitionTimer` cancellation inside
+    `initRouting()` in [`public/js/app.js`](../public/js/app.js) so overlapping
+    `window.loadRoute()` transitions discard stale fetches, timers, and error
+    renders, and clear `content-fade` on 404 routes.
+  - Updated `window.setGameContext()` in
+    [`public/js/app.js`](../public/js/app.js) to dispatch `gameContextChanged`
+    and skip calling `window.loadRoute()` on `#search` / `#search?...`,
+    preventing DOM teardown from overwriting user-entered bounding-box
+    coordinates and replaying the mobile sheet animation.
+  - Added a `_userTagsGeneration` counter in
+    [`public/js/api.js`](../public/js/api.js) (incremented by
+    `resetUserTagsCache()`) and promise identity cleanup in `loadUserTags()` to
+    discard stale cross-game responses.
+  - Updated the `#search` controller in
+    [`public/js/controllers.js`](../public/js/controllers.js) with
+    `isSearchRouteActive` / `isConnected` guards, `gameContextChanged` handling,
+    unified `refreshRoutePlannerForGame()` tag reloading, and `detail.gameId`
+    filtering in `onTagsChanged`.
+- **Export E2E Stabilization (`e2e/export.spec.js`)**:
+  - Removed all `{ force: true }` click workarounds in
+    [`e2e/export.spec.js`](../e2e/export.spec.js) so Playwright waits for mobile
+    `slideUpBottom` animations and layout shifts to settle, tightened
+    `Exporting: Game 1` and coordinate-preservation assertions, isolated the
+    `NewUser` test in a sibling `Export Tag Isolation` block using the standard
+    `{ page }` fixture, and added regression coverage for in-place coordinate
+    preservation and route planner tag refresh on game switches.
