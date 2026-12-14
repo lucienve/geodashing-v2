@@ -5,8 +5,6 @@
 const { test, expect } = require('@playwright/test');
 
 test.describe('E2E Accessibility & Visual Contrast Suite', () => {
-  test.setTimeout(120000); // 2 minutes to allow thorough testing of all 9 routes/states
-
   test.beforeEach(async ({ page }) => {
     // Dismiss Cookie Consent globally by injecting styles or clicking
     await page.goto('/');

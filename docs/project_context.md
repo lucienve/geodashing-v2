@@ -3310,3 +3310,49 @@ geographic games where they are tasked with reaching randomly generated
     `NewUser` test in a sibling `Export Tag Isolation` block using the standard
     `{ page }` fixture, and added regression coverage for in-place coordinate
     preservation and route planner tag refresh on game switches.
+
+### 117. E2E Flake Elimination, Timing Stabilization, & Session/IndexedDB Race Fixes (#175)
+
+- **IndexedDB Commit Durability & Session Concurrency Fixes**:
+  - Updated `saveDraft()`, `deleteDraft()`, `clearAllDrafts()`, and
+    `pruneExpiredDrafts()` in
+    [`public/js/draft-storage.js`](../public/js/draft-storage.js) to settle on
+    `transaction.oncomplete`, `transaction.onerror`, and `transaction.onabort`
+    instead of `request.onsuccess`, preventing reloads from aborting uncommitted
+    writes.
+  - Added `AuthService::isUserVerified()` and `AuthService::syncCsrfCookie()` in
+    [`backend/services/AuthService.php`](../backend/services/AuthService.php)
+    with unit tests in
+    [`backend/tests/AuthServiceTest.php`](../backend/tests/AuthServiceTest.php),
+    synced `$_SESSION['is_verified']` in
+    [`public/api/auth.php`](../public/api/auth.php), and restricted rolling
+    session/CSRF cookie issuance in
+    [`backend/session.php`](../backend/session.php) to authenticated sessions
+    while re-issuing CSRF cookies on session regeneration in
+    [`public/api/auth.php`](../public/api/auth.php) and
+    [`public/api/verify.php`](../public/api/verify.php).
+  - Added `async` to the Google Maps script tag in
+    [`public/index.php`](../public/index.php) and triggered
+    `window.refreshMapBounds()` in `initGameContext()` inside
+    [`public/js/app.js`](../public/js/app.js) to prevent boot-order races.
+- **Playwright Configuration & Deterministic E2E Suite Stabilization**:
+  - Updated [`playwright.config.js`](../playwright.config.js) to disable local
+    retry masking (`retries: process.env.CI ? 2 : 0`), retain traces on local
+    failures, and cap local workers based on CPU count.
+  - Stabilized [`e2e/report_draft.spec.js`](../e2e/report_draft.spec.js)
+    (polling IndexedDB before reload and verifying `draftSaved` flush timing)
+    and isolated [`e2e/tagging.spec.js`](../e2e/tagging.spec.js) with per-test
+    verified DB users and `domcontentloaded` / tag-promise readiness checks.
+  - Eliminated `{ force: true }` clicks, hardcoded `waitForTimeout()` sleeps,
+    silent assertion bypasses, and inflated per-suite timeouts across
+    [`e2e/reroll.spec.js`](../e2e/reroll.spec.js),
+    [`e2e/interaction.spec.js`](../e2e/interaction.spec.js),
+    [`e2e/map_navigation.spec.js`](../e2e/map_navigation.spec.js),
+    [`e2e/visit_markers.spec.js`](../e2e/visit_markers.spec.js),
+    [`e2e/radar.spec.js`](../e2e/radar.spec.js),
+    [`e2e/lighthouse.spec.js`](../e2e/lighthouse.spec.js),
+    [`e2e/accessibility.spec.js`](../e2e/accessibility.spec.js),
+    [`e2e/export.spec.js`](../e2e/export.spec.js),
+    [`e2e/reactions.spec.js`](../e2e/reactions.spec.js),
+    [`e2e/game_loop.spec.js`](../e2e/game_loop.spec.js), and
+    [`e2e/upload.spec.js`](../e2e/upload.spec.js).

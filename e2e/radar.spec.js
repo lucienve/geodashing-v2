@@ -13,9 +13,18 @@ const { test, expect } = require('@playwright/test');
  * @returns {Promise<void>}
  */
 async function setGeolocationAndFlush(context, page, latitude, longitude) {
+  await page.waitForFunction(
+    () => window.__activeWatches && window.__activeWatches.length > 0,
+    { timeout: 10000 },
+  );
   for (let i = 0; i < 3; i++) {
+    const prevTicks = await page.evaluate(() => window.__geoTickCount || 0);
     await context.setGeolocation({ latitude, longitude });
-    await page.waitForTimeout(150);
+    await page.waitForFunction(
+      (prev) => (window.__geoTickCount || 0) > prev,
+      prevTicks,
+      { timeout: 5000 },
+    );
   }
 }
 
@@ -36,12 +45,22 @@ test.describe('Proximity Radar HUD Integration Tests', () => {
     await page.addInitScript(() => {
       window.__activeWatches = [];
       window.__clearedWatchIds = [];
+      window.__geoTickCount = 0;
 
       const originalWatch = navigator.geolocation.watchPosition;
       const originalClear = navigator.geolocation.clearWatch;
 
       navigator.geolocation.watchPosition = function (success, error, options) {
-        const id = originalWatch.apply(this, arguments);
+        const wrappedSuccess = (pos) => {
+          try {
+            if (typeof success === 'function') {
+              success(pos);
+            }
+          } finally {
+            window.__geoTickCount = (window.__geoTickCount || 0) + 1;
+          }
+        };
+        const id = originalWatch.call(this, wrappedSuccess, error, options);
         window.__activeWatches.push({ id, options });
         return id;
       };
@@ -279,31 +298,31 @@ test.describe('Proximity Radar HUD Integration Tests', () => {
   }) => {
     // Start far away (> 500m)
     await setGeolocationAndFlush(context, page, 40.8, -74.006);
-    await page.waitForTimeout(2000);
 
-    // Verify tracker is running in low-accuracy mode
-    let currentOptions = await page.evaluate(() => {
-      return window.__activeWatches[0]
-        ? window.__activeWatches[0].options
-        : null;
-    });
-    expect(currentOptions).not.toBeNull();
-    expect(currentOptions.enableHighAccuracy).toBe(false);
+    // Verify tracker settles into low-accuracy mode
+    await expect
+      .poll(async () => {
+        return await page.evaluate(() => {
+          return window.__activeWatches[0]
+            ? window.__activeWatches[0].options.enableHighAccuracy
+            : null;
+        });
+      })
+      .toBe(false);
 
     // Move inside 500m zone
     await setGeolocationAndFlush(context, page, 40.715, -74.006);
 
-    // Wait for the accuracy upgrade trigger
-    await page.waitForTimeout(1000);
-
-    // Verify tracker has been upgraded to high-accuracy mode
-    currentOptions = await page.evaluate(() => {
-      return window.__activeWatches[0]
-        ? window.__activeWatches[0].options
-        : null;
-    });
-    expect(currentOptions).not.toBeNull();
-    expect(currentOptions.enableHighAccuracy).toBe(true);
+    // Verify tracker upgrades to high-accuracy mode
+    await expect
+      .poll(async () => {
+        return await page.evaluate(() => {
+          return window.__activeWatches[0]
+            ? window.__activeWatches[0].options.enableHighAccuracy
+            : null;
+        });
+      })
+      .toBe(true);
   });
 
   test('Proximity Radar HUD is suppressed when viewing non-active games', async ({
@@ -326,7 +345,6 @@ test.describe('Proximity Radar HUD Integration Tests', () => {
 
     // 4. Trigger another position update while in Game 1
     await setGeolocationAndFlush(context, page, 40.713, -74.006);
-    await page.waitForTimeout(500);
 
     // 5. Radar HUD must remain hidden for inactive game
     await expect(page.locator('#radar-hud')).toBeHidden();

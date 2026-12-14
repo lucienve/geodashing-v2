@@ -6,8 +6,6 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 
 test.describe('Export Functionality', () => {
-  test.setTimeout(90000);
-
   test.beforeEach(async ({ page }) => {
     // Authenticate as TestUser to access export endpoint
     await page.goto('/#login');
@@ -516,8 +514,6 @@ test.describe('Export Functionality', () => {
 });
 
 test.describe('Export Tag Isolation', () => {
-  test.setTimeout(90000);
-
   test('Isolates Private Tags Per User for Untagged GPX and KML Exports', async ({
     page,
   }) => {

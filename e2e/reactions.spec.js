@@ -155,8 +155,6 @@ async function loginViaUi(page, username, password) {
 }
 
 test.describe('Positive Log Reactions & Redirect', () => {
-  test.setTimeout(90000);
-
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
       window.localStorage.setItem('ga_consent', 'granted');

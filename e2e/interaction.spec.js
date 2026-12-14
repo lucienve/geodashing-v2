@@ -5,9 +5,6 @@
 const { test, expect } = require('@playwright/test');
 
 test.describe('Component & Interactive Layout Constraints', () => {
-  // These tests do page routing across devices and need time over the PHP stack
-  test.setTimeout(90000);
-
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
 
@@ -44,15 +41,13 @@ test.describe('Component & Interactive Layout Constraints', () => {
         'button[title="Show street map"], button[title="Show satellite imagery"]',
       )
       .first();
-    if (await mapTypeToggle.isVisible()) {
-      // Perform a click to pop open the secondary overlay context
-      await mapTypeToggle.click({ force: true }); // Google Maps layers can be tricky, force the dispatch
+    await expect(mapTypeToggle).toBeVisible({ timeout: 10000 });
+    await mapTypeToggle.click();
 
-      // Wait for the Google Maps submenu to render 'Terrain' or 'Labels'
-      const subMenuText = page.locator('text=/Terrain|Labels/i').first();
-      // Verify the sub-checkboxes pop out without getting blocked.
-      await expect(subMenuText).toBeVisible({ timeout: 15000 });
-    }
+    // Wait for the Google Maps submenu to render 'Terrain' or 'Labels'
+    const subMenuText = page.locator('text=/Terrain|Labels/i').first();
+    // Verify the sub-checkboxes pop out without getting blocked.
+    await expect(subMenuText).toBeVisible({ timeout: 15000 });
   });
 
   test('Menu template overlays invoke successfully and confine without clipping', async ({
@@ -69,13 +64,15 @@ test.describe('Component & Interactive Layout Constraints', () => {
     ];
 
     for (const route of routes) {
-      // Re-center application safely before each interaction
-      await page.goto('/');
-      await page.waitForLoadState('networkidle'); // Allow DOM reset
+      if (route.id !== '#leaderboard') {
+        await page.goto('/#home');
+        await expect(page.locator('.template-view')).toHaveCount(0);
+      }
 
       if (route.id === '#search') {
         // Log in as TestUser to reveal Profile menu
         await page.goto('/#login');
+        await expect(page.locator('#view-login')).toBeVisible();
         await page.fill('#login-username', 'TestUser');
         await page.fill('#login-password', 'testpass');
         await Promise.all([
@@ -86,13 +83,19 @@ test.describe('Component & Interactive Layout Constraints', () => {
           page.click('#btn-submit-login'),
         ]);
         await page.waitForURL('**/#home');
+        await expect(page.locator('.template-view')).toHaveCount(0);
+        if (isMobile) {
+          await expect(page.locator('#mobile-player-group')).toBeAttached();
+        } else {
+          await expect(page.locator('#nav-user-dropdown')).toBeVisible();
+        }
       }
 
       if (isMobile) {
         // Open Hamburger
         const menuBtn = page.locator('#mobile-menu-btn');
         await menuBtn.click();
-        await page.waitForTimeout(350); // slide transition
+        await expect(page.locator('#mobile-nav-drawer')).toHaveClass(/open/);
 
         // Click link securely
         const link = page.locator(
@@ -109,7 +112,6 @@ test.describe('Component & Interactive Layout Constraints', () => {
             // Hover glass dropdown to reveal
             await page.locator('text="HELP ▾"').first().hover();
           }
-          await page.waitForTimeout(200); // Allow rapid CSS state change
         }
         const link = page.locator(
           `#desktop-links a.nav-link[href="${route.id}"]`,
@@ -159,7 +161,7 @@ test.describe('Component & Interactive Layout Constraints', () => {
     if (isMobile) {
       const menuBtn = page.locator('#mobile-menu-btn');
       await menuBtn.click();
-      await page.waitForTimeout(350);
+      await expect(page.locator('#mobile-nav-drawer')).toHaveClass(/open/);
       await page.locator('#mobile-nav-auth-btn').click();
     } else {
       await page.locator('#nav-auth-btn').click();
@@ -241,15 +243,13 @@ test.describe('Component & Interactive Layout Constraints', () => {
     // Click hamburger menu button
     const menuBtn = page.locator('#mobile-menu-btn');
     await menuBtn.click();
-    await page.waitForTimeout(350); // wait for slide-in animation
 
     // Confirm drawer and backdrop are open
     await expect(mobileNavDrawer).toHaveClass(/open/);
     await expect(mobileNavBackdrop).toHaveClass(/open/);
 
     // Click outside (on the left portion of the backdrop, not covered by the drawer)
-    await mobileNavBackdrop.click({ position: { x: 10, y: 10 }, force: true });
-    await page.waitForTimeout(350); // wait for slide-out animation
+    await mobileNavBackdrop.click({ position: { x: 10, y: 10 } });
 
     // Confirm both closed
     await expect(mobileNavDrawer).not.toHaveClass(/open/);
@@ -271,15 +271,12 @@ test.describe('Component & Interactive Layout Constraints', () => {
     await expect(appContent).toHaveClass(/overlay-active/);
 
     // Tap on the top part of #app-content (e.g. at x: 10, y: 10 relative to the element, representing empty space above bottom sheet)
-    await appContent.click({ position: { x: 10, y: 10 }, force: true });
+    await appContent.click({ position: { x: 10, y: 10 } });
 
-    // Wait for route reload to settle
-    await page.waitForTimeout(350);
-
-    // Confirm the hash changed back to #home or empty
-    const currentUrl = page.url();
-    expect(currentUrl.endsWith('#home') || currentUrl.endsWith('/')).toBe(true);
-    await expect(templateView).not.toBeVisible();
+    // Confirm the hash changed back to #home or empty and overlay closed
+    await expect(page).toHaveURL(/(#home|\/)$/);
+    await expect(templateView).toHaveCount(0);
+    await expect(appContent).not.toHaveClass(/overlay-active/);
   });
 
   test('VisibilityManager pauses and resumes geolocation watchPosition stream', async ({

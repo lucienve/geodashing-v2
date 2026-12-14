@@ -6,7 +6,6 @@ const { test, expect } = require('@playwright/test');
 
 test.describe('Dashpoint Reroll Feature (#67)', () => {
   test.describe.configure({ mode: 'serial' });
-  test.setTimeout(90000);
 
   let targetDpId = 'GD002-AAAA';
 
@@ -19,12 +18,8 @@ test.describe('Dashpoint Reroll Feature (#67)', () => {
       targetDpId = 'GD002-AAAA';
     }
 
-    // Hide cookie banner unconditionally to prevent pointer interception in mobile viewports
-    await page.goto('/');
-    await page.evaluate(() => {
-      const style = document.createElement('style');
-      style.innerHTML = '#cookie-consent-banner { display: none !important; }';
-      document.head.appendChild(style);
+    await page.addInitScript(() => {
+      window.localStorage.setItem('ga_consent', 'granted');
     });
   });
 
@@ -43,7 +38,7 @@ test.describe('Dashpoint Reroll Feature (#67)', () => {
 
     // Navigate to active game dashpoint (Game 2)
     await page.goto('/#dashpoint?id=GD001-AAAA');
-    await page.waitForSelector('#dp-id-label');
+    await expect(page.locator('#dp-id-label')).toHaveText('GD001-AAAA');
 
     // Reroll container should be hidden on active games
     const rerollContainer = page.locator('#dp-reroll-container');
@@ -67,7 +62,7 @@ test.describe('Dashpoint Reroll Feature (#67)', () => {
 
     // Navigate to preview game dashpoint (Game 3)
     await page.goto(`/#dashpoint?id=${targetDpId}`);
-    await page.waitForSelector('#dp-id-label');
+    await expect(page.locator('#dp-id-label')).toHaveText(targetDpId);
 
     // Reroll container should be visible for qualified user on preview game
     const rerollContainer = page.locator('#dp-reroll-container');
@@ -98,33 +93,41 @@ test.describe('Dashpoint Reroll Feature (#67)', () => {
 
     // Navigate to preview game dashpoint (Game 3)
     await page.goto(`/#dashpoint?id=${targetDpId}`);
-    await page.waitForSelector('#dp-id-label');
+    await expect(page.locator('#dp-id-label')).toHaveText(targetDpId);
 
-    // Click reroll button if visible and verify backend error response
+    // Verify reroll button is rendered and backend enforces the 1-find requirement
     const rerollBtn = page.locator('#btn-reroll-dp');
-    if (await rerollBtn.isVisible()) {
-      let alertDialogMsg = '';
-      page.on('dialog', async (dialog) => {
-        if (dialog.type() === 'confirm') {
+    await expect(rerollBtn).toBeVisible();
+
+    let resolveAlert;
+    const alertPromise = new Promise((resolve) => {
+      resolveAlert = resolve;
+    });
+
+    page.on('dialog', async (dialog) => {
+      if (dialog.type() === 'confirm') {
+        await dialog.accept();
+      } else if (dialog.type() === 'alert') {
+        const msg = dialog.message();
+        try {
           await dialog.accept();
-        } else if (dialog.type() === 'alert') {
-          alertDialogMsg = dialog.message();
-          await dialog.accept();
+        } finally {
+          resolveAlert(msg);
         }
-      });
+      }
+    });
 
-      await rerollBtn.click();
-      await page.fill('#reroll-reason-input', 'Inaccessible');
+    await rerollBtn.click();
+    await page.fill('#reroll-reason-input', 'Inaccessible');
 
-      await Promise.all([
-        page.waitForResponse((resp) => resp.url().includes('api/reroll.php')),
-        page.click('#btn-confirm-reroll'),
-      ]);
+    const [rerollResp, alertDialogMsg] = await Promise.all([
+      page.waitForResponse((resp) => resp.url().includes('api/reroll.php')),
+      alertPromise,
+      page.click('#btn-confirm-reroll'),
+    ]);
 
-      // Give alert dialog time to trigger post-fetch
-      await page.waitForTimeout(500);
-      expect(alertDialogMsg).toContain('1 verified find');
-    }
+    expect(rerollResp.status()).toBe(400);
+    expect(alertDialogMsg).toContain('1 verified find');
   });
 
   test('Reroll button requires non-empty reason and confirm/cancel flow works', async ({
@@ -144,7 +147,7 @@ test.describe('Dashpoint Reroll Feature (#67)', () => {
 
     // Navigate to preview game dashpoint (Game 3)
     await page.goto(`/#dashpoint?id=${targetDpId}`);
-    await page.waitForSelector('#dp-id-label');
+    await expect(page.locator('#dp-id-label')).toHaveText(targetDpId);
 
     const rerollBtn = page.locator('#btn-reroll-dp');
     const rerollForm = page.locator('#dp-reroll-form');

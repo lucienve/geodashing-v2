@@ -33,27 +33,37 @@ test.describe('Actual Log Locations Map Markers', () => {
       console.warn('Cookie banner acceptance skipped or failed:', err);
     }
 
-    // Wait for the Google Map instance to be initialized
-    await page.waitForFunction(() => window.__geodashingMap !== undefined, {
-      timeout: 10000,
-    });
+    // Wait for the Google Map instance to center on London and user position watcher to start
+    await page.waitForFunction(
+      () => {
+        if (!window.__geodashingMap) return false;
+        const c = window.__geodashingMap.getCenter();
+        return (
+          c &&
+          Math.abs(c.lat() - 51.5074) < 0.05 &&
+          Math.abs(c.lng() - -0.1278) < 0.05 &&
+          window.currentUserPosition !== undefined
+        );
+      },
+      { timeout: 10000 },
+    );
 
     // Wait for the game context to be loaded
     await page.evaluate(async () => {
       await window.gameContextLoaded;
     });
 
-    // Switch to Game 1 context.
+    // Switch to Game 1 context and await search refresh.
     await page.click('#game-switcher-btn');
-    await page.click('#game-switcher-popover [data-game-id="1"]');
-
-    // Wait for user position watcher to start
-    await page.waitForFunction(() => window.currentUserPosition !== undefined, {
-      timeout: 10000,
-    });
-
-    // Wait an additional moment for initial setCenter/setZoom to settle
-    await page.waitForTimeout(1000);
+    await Promise.all([
+      page.waitForResponse(
+        (resp) =>
+          resp.url().includes('api/search.php') &&
+          resp.url().includes('game_id=1') &&
+          resp.status() === 200,
+      ),
+      page.click('#game-switcher-popover [data-game-id="1"]'),
+    ]);
   });
 
   test('Visit markers are hidden at lower zoom and visible at higher zoom levels', async ({
@@ -61,12 +71,16 @@ test.describe('Actual Log Locations Map Markers', () => {
   }) => {
     // 1. Zoom to 14 (not zoomed in sufficiently, visits should not render)
     await page.evaluate(() => {
-      window.__geodashingMap.setCenter({ lat: 51.5074, lng: -0.1278 });
-      window.__geodashingMap.setZoom(14);
+      return new Promise((resolve) => {
+        window.google.maps.event.addListenerOnce(
+          window.__geodashingMap,
+          'idle',
+          resolve,
+        );
+        window.__geodashingMap.setCenter({ lat: 51.5074, lng: -0.1278 });
+        window.__geodashingMap.setZoom(14);
+      });
     });
-
-    // Wait to clear any potential transitions
-    await page.waitForTimeout(1000);
 
     const markers = page.locator('.visit-marker-container');
     await expect(markers).toHaveCount(0);

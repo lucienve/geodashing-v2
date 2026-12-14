@@ -2,7 +2,7 @@
  * @fileoverview Lighthouse SEO, Accessibility, and Best Practices Audits.
  */
 
-const { test, chromium } = require('@playwright/test');
+const { test, expect, chromium } = require('@playwright/test');
 
 // Dynamic import for playwright-lighthouse is recommended to avoid ES module issues in CJS
 let playAudit;
@@ -64,8 +64,12 @@ test.describe('Lighthouse Audits', () => {
 
   test('Home Page meets SEO and Best Practices', async () => {
     await page.goto('http://localhost:8081/#home');
-    // Wait for SPA routing and canonical tag generation
-    await page.waitForTimeout(1000);
+    await expect(page.locator('#top-nav')).toBeVisible();
+    await expect(page.locator('.template-view')).toHaveCount(0);
+    await expect(page.locator('#canonical-link')).toHaveAttribute(
+      'href',
+      'https://www.geodashing.org/',
+    );
     await page.waitForLoadState('networkidle');
 
     await playAudit({
@@ -84,7 +88,11 @@ test.describe('Lighthouse Audits', () => {
 
   test('Help/About Page meets SEO and Best Practices', async () => {
     await page.goto('http://localhost:8081/#about');
-    await page.waitForTimeout(1000);
+    await expect(page.locator('#view-about')).toBeVisible();
+    await expect(page.locator('#canonical-link')).toHaveAttribute(
+      'href',
+      'https://www.geodashing.org/?page=about',
+    );
     await page.waitForLoadState('networkidle');
 
     await playAudit({
@@ -101,7 +109,12 @@ test.describe('Lighthouse Audits', () => {
 
   test('Dashpoint Page meets SEO and Best Practices', async () => {
     await page.goto('http://localhost:8081/?dashpoint=GD001-AAAA');
-    await page.waitForTimeout(1000);
+    await expect(page.locator('#view-dashpoint')).toBeVisible();
+    await expect(page.locator('#dp-id-label')).toHaveText('GD001-AAAA');
+    await expect(page.locator('#canonical-link')).toHaveAttribute(
+      'href',
+      'https://www.geodashing.org/?dashpoint=GD001-AAAA',
+    );
     await page.waitForLoadState('networkidle');
 
     await playAudit({

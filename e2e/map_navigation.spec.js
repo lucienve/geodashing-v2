@@ -15,6 +15,43 @@ test.describe('Map Navigation & Deep Linking Behavior', () => {
   test('Deep-linking to a dashpoint prevents native GPS auto-centering', async ({
     page,
   }) => {
+    await page.addInitScript(() => {
+      window.__initialGeoCallbackDone = false;
+      window.__initialGeoError = null;
+      const origGetPos = navigator.geolocation.getCurrentPosition;
+      navigator.geolocation.getCurrentPosition = function (
+        success,
+        error,
+        options,
+      ) {
+        return origGetPos.call(
+          this,
+          (pos) => {
+            try {
+              if (typeof success === 'function') {
+                success(pos);
+              }
+            } finally {
+              window.__initialGeoCallbackDone = true;
+            }
+          },
+          (err) => {
+            try {
+              window.__initialGeoError = err
+                ? err.message || String(err)
+                : 'unknown';
+              if (typeof error === 'function') {
+                error(err);
+              }
+            } finally {
+              window.__initialGeoCallbackDone = true;
+            }
+          },
+          options,
+        );
+      };
+    });
+
     // We navigate to a dashpoint deep link without triggering the default home route
     await page.goto('/#dashpoint?id=GD001-AAAA');
 
@@ -32,9 +69,14 @@ test.describe('Map Navigation & Deep Linking Behavior', () => {
       timeout: 10000,
     });
 
-    // We must also wait for the geolocation API callback to potentially execute in map.js.
-    // Giving it 2.5 seconds easily clears the asynchronous callback execution timeframe.
-    await page.waitForTimeout(2500);
+    await expect(page.locator('#dp-id-label')).toHaveText('GD001-AAAA', {
+      timeout: 10000,
+    });
+    await page.waitForFunction(() => window.__initialGeoCallbackDone === true, {
+      timeout: 10000,
+    });
+    const initialGeoError = await page.evaluate(() => window.__initialGeoError);
+    expect(initialGeoError).toBeNull();
 
     // Retrieve the current map center naturally processed by Google Maps
     const mapCenter = await page.evaluate(() => {
@@ -111,19 +153,34 @@ test.describe('Map Navigation & Deep Linking Behavior', () => {
       { timeout: 10000 },
     );
 
-    // Zoom into NYC at level 16
-    await page.evaluate(() => {
-      window.__geodashingMap.setCenter({ lat: 40.7128, lng: -74.006 });
-      window.__geodashingMap.setZoom(16);
-    });
+    // Zoom into NYC at level 16 and await idle + search API refresh
+    await Promise.all([
+      page.waitForResponse(
+        (resp) =>
+          resp.url().includes('api/search.php') && resp.status() === 200,
+      ),
+      page.evaluate(() => {
+        return new Promise((resolve) => {
+          window.google.maps.event.addListenerOnce(
+            window.__geodashingMap,
+            'idle',
+            resolve,
+          );
+          window.__geodashingMap.setCenter({ lat: 40.7128, lng: -74.006 });
+          window.__geodashingMap.setZoom(16);
+        });
+      }),
+    ]);
 
-    // Allow idle listener and marker rendering to settle
-    await page.waitForTimeout(1000);
+    const zoomBeforeClick = await page.evaluate(() =>
+      window.__geodashingMap.getZoom(),
+    );
+    expect(zoomBeforeClick).toBe(16);
 
     // Find and click the visible marker pin
     const marker = page.locator('.custom-pin-container').first();
     await expect(marker).toBeVisible({ timeout: 10000 });
-    await marker.click({ force: true });
+    await marker.click();
 
     // Wait for dashpoint view and ensure ledger fetch completed
     await expect(page.locator('#view-dashpoint')).toBeVisible({
