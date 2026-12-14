@@ -24,7 +24,7 @@
     },
     "scripts": {
         "test": "phpunit backend/tests/",
-        "lint:syntax": "find backend/ public/api/ e2e/ -type f -name '*.php' -exec php -l {} + > /dev/null",
+        "lint:syntax": "find backend/ public/api/ e2e/ -type f -name '*.php' -exec php -l {} + > /dev/null && php -l public/index.php > /dev/null",
         "lint": "phpcs --standard=phpcs.xml backend/ public/api/ e2e/router.php",
         "lint:fix": "phpcbf --standard=phpcs.xml backend/ public/api/ e2e/router.php"
     }

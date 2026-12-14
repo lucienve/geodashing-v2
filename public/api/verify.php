@@ -19,7 +19,7 @@ $token = $_GET['token'] ?? '';
 
 if (empty($token)) {
     // Redirect to home when token is missing
-    header("Location: ../index.html#home");
+    header("Location: ../#home");
     exit;
 }
 
@@ -48,15 +48,15 @@ try {
 
         // Redirect with success anchor
         $subscribeParam = !empty($result['subscribe_group']) ? '&subscribe=1' : '';
-        header("Location: ../index.html#login?verified=true" . $subscribeParam);
+        header("Location: ../#login?verified=true" . $subscribeParam);
         exit;
     } else {
         // Token invalid or already consumed
-        header("Location: ../index.html#login?error=invalid_token");
+        header("Location: ../#login?error=invalid_token");
         exit;
     }
 } catch (Exception $e) {
     error_log("Verification Endpoint Failure: " . $e->getMessage());
-    header("Location: ../index.html#home");
+    header("Location: ../#home");
     exit;
 }

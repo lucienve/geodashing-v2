@@ -74,7 +74,7 @@ const customClusterRenderer = {
 
 /**
  * Initializes the Google Map instance, geolocation watcher, and proximity radar HUD.
- * Triggered directly by the Google Maps script callback parameter in index.html.
+ * Triggered directly by the Google Maps script callback parameter in index.php.
  */
 window.initMap = function () {
   // 1. Instantiate the Canvas directly into the persistent Layer 0 block

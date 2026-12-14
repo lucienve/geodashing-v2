@@ -156,4 +156,74 @@ test.describe('SEO, Crawling, and Deep-Link Indexing', () => {
     );
     expect(analyticsLoaded).toBe(false);
   });
+
+  test('server-rendered HTML includes route-specific title, description, canonical, and pinned markerclusterer', async ({
+    request,
+  }) => {
+    const homeRes = await request.get('/');
+    expect(homeRes.status()).toBe(200);
+    const homeHtml = await homeRes.text();
+    expect(homeHtml).toContain(
+      '<title>Geodashing V2 | The Global GPS Challenge</title>',
+    );
+    expect(homeHtml).toContain(
+      '<link id="canonical-link" rel="canonical" href="https://www.geodashing.org/">',
+    );
+    expect(homeHtml).toContain(
+      'https://unpkg.com/@googlemaps/markerclusterer@2.6.2/dist/index.min.js',
+    );
+
+    const dpRes = await request.get('/?dashpoint=GD000-AAAA');
+    expect(dpRes.status()).toBe(200);
+    const dpHtml = await dpRes.text();
+    expect(dpHtml).toContain(
+      '<title>GD000-AAAA Dashpoint (2 Visits) | Geodashing V2</title>',
+    );
+    expect(dpHtml).toContain(
+      'content="Dashpoint GD000-AAAA at 51.50740, -0.12780 (2 visits)."',
+    );
+    expect(dpHtml).toContain(
+      '<link id="canonical-link" rel="canonical" href="https://www.geodashing.org/?dashpoint=GD000-AAAA">',
+    );
+
+    const sumRes = await request.get('/?summary=1');
+    expect(sumRes.status()).toBe(200);
+    const sumHtml = await sumRes.text();
+    expect(sumHtml).toMatch(
+      /<title>[A-Z][a-z]{2} \d{4} Game 1 Summary \| Geodashing V2<\/title>/,
+    );
+    expect(sumHtml).toContain('Game 1 Finished!');
+    expect(sumHtml).toContain(
+      '<link id="canonical-link" rel="canonical" href="https://www.geodashing.org/?summary=1">',
+    );
+
+    const profRes = await request.get('/?profile=TestUser');
+    expect(profRes.status()).toBe(200);
+    const profHtml = await profRes.text();
+    expect(profHtml).toContain(
+      '<title>TestUser — Player Profile | Geodashing V2</title>',
+    );
+    expect(profHtml).toContain(
+      'content="Geodashing profile for TestUser: 3 points across 2 logged dashpoints."',
+    );
+    expect(profHtml).toContain(
+      '<link id="canonical-link" rel="canonical" href="https://www.geodashing.org/?profile=TestUser">',
+    );
+
+    const aboutRes = await request.get('/?page=about');
+    expect(aboutRes.status()).toBe(200);
+    const aboutHtml = await aboutRes.text();
+    expect(aboutHtml).toContain(
+      '<title>About Geodashing V2 | The Global GPS Challenge</title>',
+    );
+    expect(aboutHtml).toContain(
+      '<link id="canonical-link" rel="canonical" href="https://www.geodashing.org/?page=about">',
+    );
+  });
+
+  test('/index.html permanently redirects (301) to /', async ({ request }) => {
+    const res = await request.get('/index.html', { maxRedirects: 0 });
+    expect(res.status()).toBe(301);
+    expect(res.headers().location).toMatch(/\/$/);
+  });
 });

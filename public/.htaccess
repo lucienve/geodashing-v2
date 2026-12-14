@@ -6,12 +6,17 @@
 </FilesMatch>
 
 # 2. Routing Rules
+DirectoryIndex index.php
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
     
     # Enforce canonical www HTTPS host in production
     RewriteCond %{HTTP_HOST} ^geodashing\.org(?::\d+)?$ [NC]
     RewriteRule ^(.*)$ https://www.geodashing.org/$1 [R=301,L]
+
+    # Permanently redirect legacy index.html entrypoint to root
+    RewriteRule ^index\.html$ / [R=301,L]
 
     # Route sitemap.xml to dynamic PHP generation service
     RewriteRule ^sitemap\.xml$ api/sitemap.php [L]

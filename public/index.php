@@ -1,3 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Database;
+use App\Services\SeoMetaService;
+
+require_once __DIR__ . '/../vendor/autoload.php';
+require_once __DIR__ . '/../backend/Database.php';
+
+$seoDb = null;
+if (SeoMetaService::requiresDatabase($_GET)) {
+    try {
+        $seoDb = Database::getConnection();
+    } catch (\Throwable $e) {
+        error_log('SEO metadata database connection failed: ' . $e->getMessage());
+    }
+}
+
+$seoMeta = (new SeoMetaService($seoDb))->resolve($_GET);
+$esc = static fn(string $value): string => htmlspecialchars(
+    $value,
+    ENT_QUOTES | ENT_SUBSTITUTE,
+    'UTF-8'
+);
+?>
 <!DOCTYPE html>
 <html lang="en">
 
@@ -8,9 +34,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
     <!-- SEO Pipeline Basics -->
-    <title>Geodashing V2 | The Global GPS Challenge</title>
-    <meta name="description"
-        content="A fun location-based scavenger hunt using randomized global dashpoints to explore the world.">
+    <title><?= $esc($seoMeta['title']) ?></title>
+    <meta name="description" content="<?= $esc($seoMeta['description']) ?>">
+    <link id="canonical-link" rel="canonical" href="<?= $esc($seoMeta['canonical']) ?>">
 
     <!-- Branding -->
     <link rel="icon" href="favicon.ico" type="image/x-icon">
@@ -141,7 +167,7 @@
     <script src="js/map.js"></script>
 
     <!-- Google Marker Clusterer -->
-    <script src="https://unpkg.com/@googlemaps/markerclusterer/dist/index.min.js"></script>
+    <script src="https://unpkg.com/@googlemaps/markerclusterer@2.6.2/dist/index.min.js"></script>
 
     <!-- Google Maps JS API -->
     <script

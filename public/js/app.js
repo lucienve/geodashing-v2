@@ -245,11 +245,15 @@ function initRouting() {
     });
   }
 
+  let isInitialLoad = true;
+
   /**
    * Loads the active route template based on the current URL hash or query parameters.
    * @returns {Promise<void>}
    */
   window.loadRoute = async function () {
+    const isBootLoad = isInitialLoad;
+    isInitialLoad = false;
     closeMobileDrawer();
 
     const existingSummaryModal = document.getElementById(
@@ -360,75 +364,86 @@ function initRouting() {
       canonicalTag.href = `https://www.geodashing.org/`;
     }
 
+    const hasServerRenderedQuery =
+      isBootLoad &&
+      !window.location.hash &&
+      (urlParams.has('dashpoint') ||
+        urlParams.has('summary') ||
+        urlParams.has('game') ||
+        urlParams.has('profile') ||
+        urlParams.has('page'));
+
     const baseHash = fullHash.split('?')[0];
-    if (baseHash === '#about') {
-      window.updatePageMetadata(
-        'About Geodashing V2 | The Global GPS Challenge',
-        'Learn about Geodashing, the global GPS location-based scavenger hunt and outdoor sport revived as Geodashing V2.',
-      );
-    } else if (baseHash === '#how-to') {
-      window.updatePageMetadata(
-        'How to Play | Geodashing V2',
-        'Rules, GPS proximity scoring, safety guidelines, and instructions for playing Geodashing V2.',
-      );
-    } else if (baseHash === '#contact') {
-      window.updatePageMetadata(
-        'Contact | Geodashing V2',
-        'Get in touch with the Geodashing V2 administrators and community.',
-      );
-    } else if (baseHash === '#leaderboard') {
-      window.updatePageMetadata(
-        'Leaderboard | Geodashing V2',
-        'View monthly player rankings, scores, and end-of-game summaries for Geodashing V2.',
-      );
-    } else if (baseHash === '#dashpoint') {
-      const dpParams = fullHash.includes('?')
-        ? new URLSearchParams(fullHash.split('?')[1])
-        : null;
-      const dpLabel = dpParams ? dpParams.get('id') : '';
-      window.updatePageMetadata(
-        dpLabel
-          ? `${dpLabel} Dashpoint | Geodashing V2`
-          : 'Dashpoint | Geodashing V2',
-        dpLabel
-          ? `View coordinates, history, and player visit logs for Geodashing dashpoint ${dpLabel}.`
-          : DEFAULT_META_DESCRIPTION,
-      );
-    } else if (baseHash === '#profile') {
-      const profParams = fullHash.includes('?')
-        ? new URLSearchParams(fullHash.split('?')[1])
-        : null;
-      const profUser = profParams ? profParams.get('username') : '';
-      window.updatePageMetadata(
-        profUser
-          ? `${profUser} — Player Profile | Geodashing V2`
-          : 'Player Profile | Geodashing V2',
-        profUser
-          ? `View Geodashing V2 player profile, lifetime score, and dashpoint visit logs for ${profUser}.`
-          : DEFAULT_META_DESCRIPTION,
-      );
-    } else if (baseHash === '#search') {
-      window.updatePageMetadata(
-        'Export Waypoints | Geodashing V2',
-        'Export Geodashing V2 dashpoints as GPX, LOC, or KML files for your GPS device.',
-      );
-    } else if (baseHash === '#login') {
-      window.updatePageMetadata(
-        'Player Login | Geodashing V2',
-        'Sign in or register a player account to log dashpoint visits in Geodashing V2.',
-      );
-    } else if (baseHash === '#report') {
-      window.updatePageMetadata(
-        'Log Dashpoint Visit | Geodashing V2',
-        'Submit a dashpoint visit log and photos in Geodashing V2.',
-      );
-    } else if (baseHash === '#edit') {
-      window.updatePageMetadata(
-        'Edit Visit Log | Geodashing V2',
-        'Update your submitted dashpoint visit log and photos in Geodashing V2.',
-      );
-    } else {
-      window.updatePageMetadata(DEFAULT_PAGE_TITLE, DEFAULT_META_DESCRIPTION);
+    if (!hasServerRenderedQuery) {
+      if (baseHash === '#about') {
+        window.updatePageMetadata(
+          'About Geodashing V2 | The Global GPS Challenge',
+          'Learn about Geodashing, the global GPS location-based scavenger hunt and outdoor sport revived as Geodashing V2.',
+        );
+      } else if (baseHash === '#how-to') {
+        window.updatePageMetadata(
+          'How to Play | Geodashing V2',
+          'Rules, GPS proximity scoring, safety guidelines, and instructions for playing Geodashing V2.',
+        );
+      } else if (baseHash === '#contact') {
+        window.updatePageMetadata(
+          'Contact | Geodashing V2',
+          'Get in touch with the Geodashing V2 administrators and community.',
+        );
+      } else if (baseHash === '#leaderboard') {
+        window.updatePageMetadata(
+          'Leaderboard | Geodashing V2',
+          'View monthly player rankings, scores, and end-of-game summaries for Geodashing V2.',
+        );
+      } else if (baseHash === '#dashpoint') {
+        const dpParams = fullHash.includes('?')
+          ? new URLSearchParams(fullHash.split('?')[1])
+          : null;
+        const dpLabel = dpParams ? dpParams.get('id') : '';
+        window.updatePageMetadata(
+          dpLabel
+            ? `${dpLabel} Dashpoint | Geodashing V2`
+            : 'Dashpoint | Geodashing V2',
+          dpLabel
+            ? `View coordinates, history, and player visit logs for Geodashing dashpoint ${dpLabel}.`
+            : DEFAULT_META_DESCRIPTION,
+        );
+      } else if (baseHash === '#profile') {
+        const profParams = fullHash.includes('?')
+          ? new URLSearchParams(fullHash.split('?')[1])
+          : null;
+        const profUser = profParams ? profParams.get('username') : '';
+        window.updatePageMetadata(
+          profUser
+            ? `${profUser} — Player Profile | Geodashing V2`
+            : 'Player Profile | Geodashing V2',
+          profUser
+            ? `View Geodashing V2 player profile, lifetime score, and dashpoint visit logs for ${profUser}.`
+            : DEFAULT_META_DESCRIPTION,
+        );
+      } else if (baseHash === '#search') {
+        window.updatePageMetadata(
+          'Export Waypoints | Geodashing V2',
+          'Export Geodashing V2 dashpoints as GPX, LOC, or KML files for your GPS device.',
+        );
+      } else if (baseHash === '#login') {
+        window.updatePageMetadata(
+          'Player Login | Geodashing V2',
+          'Sign in or register a player account to log dashpoint visits in Geodashing V2.',
+        );
+      } else if (baseHash === '#report') {
+        window.updatePageMetadata(
+          'Log Dashpoint Visit | Geodashing V2',
+          'Submit a dashpoint visit log and photos in Geodashing V2.',
+        );
+      } else if (baseHash === '#edit') {
+        window.updatePageMetadata(
+          'Edit Visit Log | Geodashing V2',
+          'Update your submitted dashpoint visit log and photos in Geodashing V2.',
+        );
+      } else {
+        window.updatePageMetadata(DEFAULT_PAGE_TITLE, DEFAULT_META_DESCRIPTION);
+      }
     }
 
     if (window.trackPageview) {

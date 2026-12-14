@@ -17,7 +17,7 @@ declare(strict_types=1);
 
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 if ($path === '/') {
-    $path = '/index.html';
+    $path = '/index.php';
 }
 
 $absolutePath = __DIR__ . '/../public' . $path;
