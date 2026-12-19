@@ -51,3 +51,15 @@ updates:
         update-types:
           - "minor"
           - "patch"
+
+  - package-ecosystem: "terraform"
+    directory: "/terraform"
+    schedule:
+      interval: "weekly"
+    groups:
+      terraform-dependencies:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

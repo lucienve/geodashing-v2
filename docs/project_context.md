@@ -3356,3 +3356,13 @@ geographic games where they are tasked with reaching randomly generated
     [`e2e/reactions.spec.js`](../e2e/reactions.spec.js),
     [`e2e/game_loop.spec.js`](../e2e/game_loop.spec.js), and
     [`e2e/upload.spec.js`](../e2e/upload.spec.js).
+
+### 118. GitHub Dependabot Terraform Ecosystem Support
+
+- Added a `terraform` update block to
+  [`.github/dependabot.yml`](../.github/dependabot.yml) targeting `"/terraform"`
+  on a `weekly` schedule.
+- Grouped `minor` and `patch` Terraform provider and module updates under
+  `terraform-dependencies` so major upgrades remain standalone pull requests for
+  explicit review, matching the existing `npm`, `composer`, and `github-actions`
+  configurations.
