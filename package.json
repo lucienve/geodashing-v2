@@ -30,9 +30,9 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.0",
     "eslint": "^10.17.0",
-    "eslint-plugin-jsdoc": "^65.8.4",
+    "eslint-plugin-jsdoc": "^65.8.5",
     "globals": "^17.15.0",
-    "lighthouse": "^13.8.0",
+    "lighthouse": "^13.9.0",
     "markdownlint-cli2": "^0.24.2",
     "playwright-lighthouse": "^4.0.0",
     "prettier": "^3.10.3"
