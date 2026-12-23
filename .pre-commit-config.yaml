@@ -80,3 +80,11 @@ repos:
         pass_filenames: false
         files: ^(backend|public/api|e2e)/.*\.php$
         stages: [pre-push]
+
+      - id: typecheck-maps
+        name: TypeScript (Google Maps API)
+        entry: npm run typecheck:maps
+        language: system
+        pass_filenames: false
+        files: ^(public/js/(map|mock-maps)\.js|types/.*\.d\.ts|tsconfig\.maps\.json|package(-lock)?\.json)$
+        stages: [pre-push]

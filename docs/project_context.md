@@ -3399,3 +3399,22 @@ geographic games where they are tasked with reaching randomly generated
   - Added E2E regression assertions in [`e2e/seo.spec.js`](../e2e/seo.spec.js)
     and [`e2e/map_navigation.spec.js`](../e2e/map_navigation.spec.js) verifying
     lazy loading and zero external Maps requests.
+
+### 120. Static TypeScript Checking for Google Maps JS API
+
+- Added `typescript` and `@types/google.maps` as `devDependencies` in
+  [`package.json`](../package.json) with a `typecheck:maps` script
+  (`tsc -p tsconfig.maps.json`).
+- Created [`tsconfig.maps.json`](../tsconfig.maps.json) and
+  [`types/maps-globals.d.ts`](../types/maps-globals.d.ts) deriving mock contract
+  types from `@types/google.maps` and typing app globals used by
+  [`public/js/map.js`](../public/js/map.js).
+- Annotated [`public/js/mock-maps.js`](../public/js/mock-maps.js) against those
+  contracts, removed the invalid `padding` option from `google.maps.MapOptions`
+  and `setMap()` call on `AdvancedMarkerElement` visit markers in
+  [`public/js/map.js`](../public/js/map.js), and added JSDoc type annotations
+  for custom marker and DOM types.
+- Wired a `typecheck-maps` `pre-push` hook in
+  [`.pre-commit-config.yaml`](../.pre-commit-config.yaml) so CI automatically
+  checks Maps API drift via
+  [`.github/workflows/ci-verification.yml`](../.github/workflows/ci-verification.yml).

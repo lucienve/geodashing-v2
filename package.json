@@ -8,6 +8,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "lint": "eslint public/js/**/*.js e2e/**/*.js playwright.config.js",
+    "typecheck:maps": "tsc -p tsconfig.maps.json",
     "lint:md": "markdownlint-cli2 \"**/*.md\" \"#node_modules\" \"#vendor\" \"#.venv\" \"#test-results\" \"#playwright-report\" \"#e2e-results\"",
     "format": "prettier --ignore-path .gitignore --write --single-quote \"**/*.md\" \"public/js/**/*.js\" \"e2e/**/*.js\" \"eslint.config.mjs\" \"playwright.config.js\"",
     "format:check": "prettier --ignore-path .gitignore --check --single-quote \"**/*.md\" \"public/js/**/*.js\" \"e2e/**/*.js\" \"eslint.config.mjs\" \"playwright.config.js\""
@@ -29,12 +30,14 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.0",
+    "@types/google.maps": "^3.67.1",
     "eslint": "^10.17.0",
     "eslint-plugin-jsdoc": "^65.8.5",
     "globals": "^17.15.0",
     "lighthouse": "^13.9.0",
     "markdownlint-cli2": "^0.24.2",
     "playwright-lighthouse": "^4.0.0",
-    "prettier": "^3.10.3"
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3"
   }
 }

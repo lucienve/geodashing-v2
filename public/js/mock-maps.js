@@ -7,6 +7,7 @@
  */
 
 (function () {
+  /** @type {MockControlPositionContract} */
   const ControlPosition = {
     TOP_LEFT: 1,
     TOP_RIGHT: 3,
@@ -16,10 +17,12 @@
     BOTTOM_RIGHT: 12,
   };
 
+  /** @type {MockMapTypeControlStyleContract} */
   const MapTypeControlStyle = {
     DEFAULT: 0,
   };
 
+  /** @type {MockMapTypeIdContract} */
   const MapTypeId = {
     TERRAIN: 'terrain',
     ROADMAP: 'roadmap',
@@ -45,7 +48,7 @@
    * Creates a LatLng-compatible object with lat() and lng() accessors.
    * @param {number} lat Latitude in degrees.
    * @param {number} lng Longitude in degrees.
-   * @returns {{lat: Function, lng: Function}} LatLng-like accessor object.
+   * @returns {MockLatLng} LatLng-like accessor object.
    */
   function createLatLngObject(lat, lng) {
     return {
@@ -66,13 +69,14 @@
     return instance.__mockListeners;
   }
 
+  /** @type {MockEventContract} */
   const eventApi = {
     /**
      * Subscribes a listener function to a named event on a mock instance.
      * @param {Object} instance Target object.
      * @param {string} eventName Event identifier.
      * @param {Function} handler Callback function.
-     * @returns {{remove: Function}} Listener handle for unsubscribing.
+     * @returns {google.maps.MapsEventListener} Listener handle for unsubscribing.
      */
     addListener: function (instance, eventName, handler) {
       const store = getListenerStore(instance);
@@ -97,7 +101,7 @@
      * @param {Object} instance Target object.
      * @param {string} eventName Event identifier.
      * @param {Function} handler Callback function.
-     * @returns {{remove: Function}} Listener handle for unsubscribing.
+     * @returns {google.maps.MapsEventListener} Listener handle for unsubscribing.
      */
     addListenerOnce: function (instance, eventName, handler) {
       const listenerRef = eventApi.addListener(
@@ -189,12 +193,13 @@
 
   /**
    * Minimal DOM-backed stub implementing the google.maps.Map contract.
+   * @implements {MockMapContract}
    */
   class MockMap {
     /**
      * Creates a new MockMap instance attached to the target container element.
      * @param {HTMLElement} container Map host container element.
-     * @param {Object} [options={}] Initial map configuration options.
+     * @param {google.maps.MapOptions} [options={}] Initial map configuration options.
      */
     constructor(container, options = {}) {
       this._container = container;
@@ -264,7 +269,7 @@
 
     /**
      * Returns the current map center.
-     * @returns {{lat: Function, lng: Function}} Current center coordinate.
+     * @returns {MockLatLng} Current center coordinate.
      */
     getCenter() {
       return createLatLngObject(this._center.lat, this._center.lng);
@@ -308,7 +313,7 @@
 
     /**
      * Computes approximate Web Mercator viewport bounds from container size and zoom.
-     * @returns {{getNorthEast: Function, getSouthWest: Function}} Viewport bounds.
+     * @returns {MockLatLngBounds} Viewport bounds.
      */
     getBounds() {
       const width = (this._container && this._container.clientWidth) || 800;
@@ -336,7 +341,7 @@
 
   /**
    * Mock PinElement returning an HTMLDivElement compatible with DOM appendChild.
-   * @param {Object} [options={}] Styling options for the pin element.
+   * @param {google.maps.marker.PinElementOptions} [options={}] Styling options for the pin element.
    * @returns {HTMLDivElement} Styled DOM element representing the pin.
    */
   function PinElement(options = {}) {
@@ -351,11 +356,12 @@
 
   /**
    * DOM-backed stub for google.maps.marker.AdvancedMarkerElement.
+   * @implements {MockAdvancedMarkerContract}
    */
   class AdvancedMarkerElement {
     /**
      * Creates a new AdvancedMarkerElement stub.
-     * @param {Object} [options={}] Marker options.
+     * @param {google.maps.marker.AdvancedMarkerElementOptions} [options={}] Marker options.
      */
     constructor(options = {}) {
       this._map = null;
@@ -379,38 +385,32 @@
       }
 
       if (options.map) {
-        this.setMap(options.map);
+        this.map = /** @type {MockMapContract} */ (options.map);
       }
     }
 
     /**
      * Gets the map instance this marker is currently attached to.
-     * @returns {MockMap|null} Attached map or null.
+     * @returns {MockMapContract|null} Attached map or null.
      */
     get map() {
       return this._map;
     }
 
     /**
-     * Attaches or detaches this marker via property assignment.
-     * @param {MockMap|null} targetMap Target map or null to detach.
+     * Attaches or detaches the marker element in the map's marker layer.
+     * @param {MockMapContract|null} targetMap Target map or null to detach.
      */
     set map(targetMap) {
-      this.setMap(targetMap);
-    }
-
-    /**
-     * Attaches or detaches the marker element in the map's marker layer.
-     * @param {MockMap|null} targetMap Target map or null to detach.
-     */
-    setMap(targetMap) {
       if (this._map === targetMap) return;
       if (this._wrapper.parentNode) {
         this._wrapper.parentNode.removeChild(this._wrapper);
       }
       this._map = targetMap || null;
-      if (this._map && this._map._markersLayer) {
-        this._map._markersLayer.appendChild(this._wrapper);
+      const markersLayer =
+        this._map && /** @type {MockMap} */ (this._map)._markersLayer;
+      if (markersLayer) {
+        markersLayer.appendChild(this._wrapper);
       }
     }
 
@@ -443,20 +443,21 @@
 
   /**
    * Minimal stateful stub for google.maps.Circle.
+   * @implements {MockCircleContract}
    */
   class Circle {
     /**
      * Creates a new Circle stub.
-     * @param {Object} [options={}] Circle configuration options.
+     * @param {google.maps.CircleOptions} [options={}] Circle configuration options.
      */
     constructor(options = {}) {
       this._options = { ...options };
-      this._map = options.map || null;
+      this._map = /** @type {MockMapContract | null} */ (options.map || null);
     }
 
     /**
      * Returns the attached map instance.
-     * @returns {MockMap|null} Attached map or null.
+     * @returns {MockMapContract|null} Attached map or null.
      */
     getMap() {
       return this._map;
@@ -464,7 +465,7 @@
 
     /**
      * Sets the attached map instance.
-     * @param {MockMap|null} targetMap Target map or null.
+     * @param {MockMapContract|null} targetMap Target map or null.
      */
     setMap(targetMap) {
       this._map = targetMap || null;
@@ -473,21 +474,22 @@
 
   /**
    * Minimal stateful stub for google.maps.Polyline.
+   * @implements {MockPolylineContract}
    */
   class Polyline {
     /**
      * Creates a new Polyline stub.
-     * @param {Object} [options={}] Polyline configuration options.
+     * @param {google.maps.PolylineOptions} [options={}] Polyline configuration options.
      */
     constructor(options = {}) {
       this._options = { ...options };
       this._path = options.path || [];
-      this._map = options.map || null;
+      this._map = /** @type {MockMapContract | null} */ (options.map || null);
     }
 
     /**
      * Returns the attached map instance.
-     * @returns {MockMap|null} Attached map or null.
+     * @returns {MockMapContract|null} Attached map or null.
      */
     getMap() {
       return this._map;
@@ -495,7 +497,7 @@
 
     /**
      * Sets the attached map instance.
-     * @param {MockMap|null} targetMap Target map or null.
+     * @param {MockMapContract|null} targetMap Target map or null.
      */
     setMap(targetMap) {
       this._map = targetMap || null;
@@ -503,7 +505,7 @@
 
     /**
      * Updates the polyline coordinate path.
-     * @param {Array<Object>} path Updated path array.
+     * @param {Parameters<google.maps.Polyline['setPath']>[0]} path Updated path array.
      */
     setPath(path) {
       this._path = path;
@@ -511,13 +513,13 @@
 
     /**
      * Merges updated configuration options into the polyline.
-     * @param {Object} options Option overrides.
+     * @param {Parameters<google.maps.Polyline['setOptions']>[0]} options Option overrides.
      */
     setOptions(options) {
       if (!options) return;
       Object.assign(this._options, options);
       if (Object.prototype.hasOwnProperty.call(options, 'map')) {
-        this._map = options.map || null;
+        this._map = /** @type {MockMapContract | null} */ (options.map || null);
       }
     }
   }
@@ -528,7 +530,7 @@
   class MarkerClusterer {
     /**
      * Creates a new MarkerClusterer stub and attaches initial markers.
-     * @param {{map: MockMap, markers?: Array<AdvancedMarkerElement>}} config Clusterer configuration.
+     * @param {{map: MockMapContract, markers?: Array<MockAdvancedMarkerContract>}} config Clusterer configuration.
      */
     constructor({ map: targetMap, markers = [] }) {
       this._map = targetMap || null;
@@ -541,32 +543,30 @@
      */
     clearMarkers() {
       this._markers.forEach((marker) => {
-        if (typeof marker.setMap === 'function') {
-          marker.setMap(null);
-        } else {
-          marker.map = null;
-        }
+        marker.map = null;
       });
       this._markers = [];
     }
 
     /**
      * Attaches the provided markers directly to the mock map.
-     * @param {Array<AdvancedMarkerElement>} markers Markers to mount.
+     * @param {Array<MockAdvancedMarkerContract>} markers Markers to mount.
      */
     addMarkers(markers) {
       (markers || []).forEach((marker) => {
         this._markers.push(marker);
-        if (typeof marker.setMap === 'function') {
-          marker.setMap(this._map);
-        } else {
-          marker.map = this._map;
-        }
+        marker.map = this._map;
       });
     }
   }
 
-  window.google = {
+  const pinElementCtor =
+    /** @type {new (options?: google.maps.marker.PinElementOptions) => HTMLDivElement} */ (
+      /** @type {unknown} */ (PinElement)
+    );
+
+  /** @type {MockGoogleNamespace} */
+  const mockGoogle = {
     maps: {
       ControlPosition,
       MapTypeControlStyle,
@@ -576,11 +576,18 @@
       Circle,
       Polyline,
       marker: {
-        PinElement,
+        PinElement: pinElementCtor,
         AdvancedMarkerElement,
       },
     },
   };
+
+  Object.defineProperty(window, 'google', {
+    value: mockGoogle,
+    writable: true,
+    configurable: true,
+    enumerable: true,
+  });
 
   window.markerClusterer = {
     MarkerClusterer,

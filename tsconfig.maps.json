@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": false,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "skipLibCheck": true,
+    "types": ["google.maps"]
+  },
+  "include": [
+    "types/maps-globals.d.ts",
+    "public/js/map.js",
+    "public/js/mock-maps.js"
+  ]
+}

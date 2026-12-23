@@ -6,10 +6,15 @@
  * geolocation tracking, and the Proximity Radar HUD.
  */
 
+/** @type {google.maps.Map | undefined} */
 let map;
+/** @type {Array<GeodashingMarker>} */
 let activeMarkers = [];
+/** @type {InstanceType<typeof markerClusterer.MarkerClusterer> | null} */
 let appClusterer = null;
+/** @type {Array<google.maps.Circle>} */
 let activeCircles = [];
+/** @type {Array<google.maps.marker.AdvancedMarkerElement>} */
 let activeVisitMarkers = [];
 let dashpointsAbortController = null;
 let visitsAbortController = null;
@@ -147,11 +152,12 @@ const customClusterRenderer = {
     // delegates to standard addEventListener('gmp-click', ...) without triggering
     // the Google Maps JS API deprecation console warning.
     marker.addListener = function (eventName, handler) {
-      this.gmpClickable = true;
-      this.addEventListener(eventName, handler);
+      marker.gmpClickable = true;
+      const listener = /** @type {EventListener} */ (handler);
+      marker.addEventListener(eventName, listener);
       return {
         remove: () => {
-          this.removeEventListener(eventName, handler);
+          marker.removeEventListener(eventName, listener);
         },
       };
     };
@@ -186,15 +192,6 @@ window.initMap = function () {
     },
 
     mapTypeId: google.maps.MapTypeId.TERRAIN, // Terrain view shows elevation contours and coastlines
-
-    // CRITICAL: Google Maps operates on Layer 0 and is completely unaware of the floating Header/Footer UI on Layer 1.
-    // Add padding so controls don't get trapped underneath the UI menus.
-    padding: {
-      top: 70,
-      bottom: window.innerWidth < 768 ? 140 : 30,
-      left: 10,
-      right: 10,
-    },
   });
 
   // Expose the native map instance globally specifically for E2E Testing evaluation
@@ -203,8 +200,8 @@ window.initMap = function () {
   // Apply any pending focus queued before map initialization (e.g. initial deep links)
   if (window.__pendingMapFocus) {
     map.setCenter({
-      lat: parseFloat(window.__pendingMapFocus.lat),
-      lng: parseFloat(window.__pendingMapFocus.lng),
+      lat: parseFloat(String(window.__pendingMapFocus.lat)),
+      lng: parseFloat(String(window.__pendingMapFocus.lng)),
     });
     if (window.__pendingMapFocus.zoom !== undefined) {
       map.setZoom(window.__pendingMapFocus.zoom);
@@ -258,6 +255,7 @@ window.initMap = function () {
   // Request user position to center the map on their current area
   const geoProvider = window.mockGeolocation || navigator.geolocation;
   if (geoProvider) {
+    /** @type {google.maps.marker.AdvancedMarkerElement | null} */
     let userLocationMarker = null;
 
     // Google Maps style blue dot SVG for current location
@@ -287,6 +285,7 @@ window.initMap = function () {
     let gpsBuffer = []; // array of {lat, lng} of size max 3. Covers ~3s in high accuracy (1Hz ticks) or ~30-60s in low accuracy.
     let inRangeLockId = null; // id of the dashpoint currently locked "in range"
     let lastVibratedId = null; // to ensure haptic vibration fires only once per entry
+    /** @type {google.maps.Polyline | null} */
     let radarLine = null;
 
     const startLocationWatch = (mode = 'high') => {
@@ -407,8 +406,8 @@ window.initMap = function () {
         const dist = window.calculateDistance(
           pos.lat,
           pos.lng,
-          parseFloat(dp.lat),
-          parseFloat(dp.lon),
+          parseFloat(String(dp.lat)),
+          parseFloat(String(dp.lon)),
         );
         return { dp, dist };
       });
@@ -463,7 +462,9 @@ window.initMap = function () {
       const hud = document.getElementById('radar-hud');
       const targetIdSpan = document.getElementById('radar-target-id');
       const distanceText = document.getElementById('radar-distance-text');
-      const logBtn = document.getElementById('radar-btn-log');
+      const logBtn = /** @type {HTMLButtonElement | null} */ (
+        document.getElementById('radar-btn-log')
+      );
 
       if (hud) {
         hud.classList.remove('d-none');
@@ -505,7 +506,7 @@ window.initMap = function () {
       // Draw or update neon Polyline on map
       const lineCoords = [
         pos,
-        { lat: parseFloat(dp.lat), lng: parseFloat(dp.lon) },
+        { lat: parseFloat(String(dp.lat)), lng: parseFloat(String(dp.lon)) },
       ];
 
       const lineSymbol = {
@@ -590,7 +591,8 @@ window.initMap = function () {
 
     // Router-aware sleep/wake controller
     document.addEventListener('routeLoaded', (event) => {
-      const route = event.detail.route;
+      const route = /** @type {CustomEvent<{route: string}>} */ (event).detail
+        .route;
       const hash = route.split('?')[0];
 
       if (hash === '' || hash === '#home') {
@@ -808,11 +810,7 @@ function plotVectors(pointsArray) {
     appClusterer.clearMarkers();
   } else {
     activeMarkers.forEach((m) => {
-      if (typeof m.setMap === 'function') {
-        m.setMap(null);
-      } else {
-        m.map = null;
-      }
+      m.map = null;
     });
   }
   activeMarkers = [];
@@ -857,11 +855,13 @@ function plotVectors(pointsArray) {
       container.appendChild(createTagBadge(userTag));
     }
 
-    const marker = new google.maps.marker.AdvancedMarkerElement({
-      position: { lat: parseFloat(pt.lat), lng: parseFloat(pt.lon) },
-      title: `Dashpoint ${pt.id}`,
-      content: container,
-    });
+    const marker = /** @type {GeodashingMarker} */ (
+      new google.maps.marker.AdvancedMarkerElement({
+        position: { lat: parseFloat(pt.lat), lng: parseFloat(pt.lon) },
+        title: `Dashpoint ${pt.id}`,
+        content: container,
+      })
+    );
 
     // Store state on marker for lookup and clustering
     marker.dashpointId = pt.id;
@@ -966,13 +966,15 @@ function clearVisitLogs() {
     visitsAbortController.abort();
     visitsAbortController = null;
   }
-  activeVisitMarkers.forEach((m) => m.setMap(null));
+  activeVisitMarkers.forEach((m) => {
+    m.map = null;
+  });
   activeVisitMarkers = [];
 }
 
 /**
  * Plots actual user log/visit markers on the map.
- * @param {Array<Object>} visitsArray Array of visit objects to plot.
+ * @param {Array<GeodashingVisit>} visitsArray Array of visit objects to plot.
  */
 function plotVisitMarkers(visitsArray) {
   clearVisitLogs();
@@ -1000,8 +1002,14 @@ function plotVisitMarkers(visitsArray) {
         (d) => d.id === visit.dashpoint_id,
       );
       const panTarget = targetDp
-        ? { lat: parseFloat(targetDp.lat), lng: parseFloat(targetDp.lon) }
-        : { lat: parseFloat(visit.lat), lng: parseFloat(visit.lon) };
+        ? {
+            lat: parseFloat(String(targetDp.lat)),
+            lng: parseFloat(String(targetDp.lon)),
+          }
+        : {
+            lat: parseFloat(String(visit.lat)),
+            lng: parseFloat(String(visit.lon)),
+          };
       map.panTo(panTarget);
       window.location.hash = `#dashpoint?id=${visit.dashpoint_id}`;
     };
@@ -1010,7 +1018,10 @@ function plotVisitMarkers(visitsArray) {
 
     const marker = new google.maps.marker.AdvancedMarkerElement({
       map: map,
-      position: { lat: parseFloat(visit.lat), lng: parseFloat(visit.lon) },
+      position: {
+        lat: parseFloat(String(visit.lat)),
+        lng: parseFloat(String(visit.lon)),
+      },
       title: `${visit.username}'s ${visit.is_attempt ? 'Attempt' : 'Visit'}`,
       content: container,
       zIndex: 9999, // Ensure visits render on top of default markers but below user location (99999)
