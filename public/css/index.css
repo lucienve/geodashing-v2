@@ -72,9 +72,122 @@ body, html {
 }
 
 #map {
+  position: relative;
   width: 100%;
   height: 100%;
-  background-color: #1a1a1a; 
+  background-color: #1a1a1a;
+  overflow: hidden;
+}
+
+/* Mock Google Maps canvas styles (loaded only when APP_ENV=testing) */
+.mock-map-markers {
+  position: absolute;
+  top: 200px;
+  bottom: 160px;
+  left: 16px;
+  right: 16px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.mock-marker-wrapper {
+  pointer-events: auto;
+}
+
+.mock-pin-element {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background-color: var(--accent-red);
+  border: 2px solid #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mock-map-controls-bottom-left {
+  position: absolute;
+  left: 10px;
+  bottom: 30px;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+}
+
+.mock-map-controls-bottom-right {
+  position: absolute;
+  right: 10px;
+  bottom: 30px;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+}
+
+@media (max-width: 768px) {
+  .mock-map-controls-bottom-left,
+  .mock-map-controls-bottom-right {
+    bottom: 140px;
+  }
+}
+
+.mock-map-type-control {
+  position: relative;
+  display: inline-flex;
+  background-color: #18181b;
+  border: 1px solid #52525b;
+  border-radius: 4px;
+}
+
+.mock-map-type-btn {
+  padding: 6px 10px;
+  background: transparent;
+  color: #f8fafc;
+  border: none;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mock-map-type-btn:hover,
+.mock-map-type-btn:focus-visible {
+  background-color: #27272a;
+}
+
+.mock-map-type-btn.active {
+  background-color: #3f3f46;
+}
+
+.mock-map-type-submenu {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  background-color: #18181b;
+  color: #f8fafc;
+  border: 1px solid #52525b;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.mock-map-type-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #f8fafc;
+  cursor: pointer;
 }
 
 /* =========================================================================
@@ -926,7 +1039,7 @@ body, html {
 }
 
 .visit-header.is-attempt {
-  opacity: 0.7;
+  opacity: 0.9;
 }
 
 .visit-user {
@@ -953,7 +1066,7 @@ body, html {
 }
 
 .visit-score-badge.attempt {
-  color: #888;
+  color: var(--text-muted);
   border: 1px dashed #555;
 }
 
@@ -1694,12 +1807,14 @@ summary.btn.visit-details-summary::after {
 }
 
 .btn.btn-accept {
-  border-color: var(--accent-green);
+  background-color: transparent;
+  border: 1px solid var(--accent-green);
   color: var(--accent-green);
 }
 
 .btn.btn-deny {
-  border-color: var(--accent-red);
+  background-color: transparent;
+  border: 1px solid var(--accent-red);
   color: var(--accent-red);
 }
 

@@ -5,11 +5,28 @@
 const { test, expect } = require('@playwright/test');
 
 test.describe('Map Navigation & Deep Linking Behavior', () => {
-  test.beforeEach(async ({ context }) => {
+  let externalMapsRequests = [];
+
+  test.beforeEach(async ({ page, context }) => {
+    externalMapsRequests = [];
+    page.on('request', (req) => {
+      const url = req.url();
+      if (
+        url.includes('maps.googleapis.com') ||
+        url.includes('unpkg.com/@googlemaps/markerclusterer')
+      ) {
+        externalMapsRequests.push(url);
+      }
+    });
+
     // Set a recognizable test location (e.g., London, UK)
     // This simulates the user's GPS coordinate
     await context.grantPermissions(['geolocation']);
     await context.setGeolocation({ latitude: 51.5074, longitude: -0.1278 });
+  });
+
+  test.afterEach(() => {
+    expect(externalMapsRequests).toEqual([]);
   });
 
   test('Deep-linking to a dashpoint prevents native GPS auto-centering', async ({

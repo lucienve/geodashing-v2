@@ -3366,3 +3366,36 @@ geographic games where they are tasked with reaching randomly generated
   `terraform-dependencies` so major upgrades remain standalone pull requests for
   explicit review, matching the existing `npm`, `composer`, and `github-actions`
   configurations.
+
+### 119. Maps JS API Testing Mock, Lazy Loading, and Spike Alerting (#183)
+
+- **Client-Side Testing Stub & Zero-Cost E2E Runs**:
+  - Updated [`public/index.php`](../public/index.php) to remove unconditional
+    static `markerclusterer` and `maps.googleapis.com` script tags and emit
+    `data-maps-mode`, `data-markerclusterer-src`, and (outside
+    `APP_ENV=testing`) `data-maps-src` attributes on `<div id="map">`.
+  - Added [`public/js/mock-maps.js`](../public/js/mock-maps.js) and matching
+    `.mock-map-*` layout styles in
+    [`public/css/index.css`](../public/css/index.css) so local and CI Playwright
+    runs make zero live Dynamic Maps API or `unpkg.com` requests.
+- **Route-Gated Lazy Loading & Resilience**:
+  - Implemented `window.ensureMapLoaded()` and `mapLoadState` guards in
+    [`public/js/map.js`](../public/js/map.js) and invoked it from
+    [`public/js/app.js`](../public/js/app.js) so Maps JS loads only on `#home`
+    and `#dashpoint` and skips live loading for known crawler user agents.
+  - Added a direct-marker fallback in `plotVectors()` when `markerClusterer` is
+    unavailable and added unavailable-bounds feedback in
+    [`public/js/controllers.js`](../public/js/controllers.js) for `#search`.
+- **Terraform Hardening, CI Triggers, and Regression Tests**:
+  - Removed `*127.0.0.1/*` and `*localhost/*` referrers from
+    `google_apikeys_key.ui_api_key` and added the `WARNING`-severity
+    `maps_api_usage_spike` alert policy (`> 200` HTTP 200 loads/hour) in
+    [`terraform/main.tf`](../terraform/main.tf) with its output in
+    [`terraform/outputs.tf`](../terraform/outputs.tf).
+  - Added PR `concurrency` cancellation and removed `package.json` from
+    `on.push.paths` in
+    [`.github/workflows/ci-e2e.yml`](../.github/workflows/ci-e2e.yml) so
+    Dependabot `devDependencies` bumps run E2E once per PR.
+  - Added E2E regression assertions in [`e2e/seo.spec.js`](../e2e/seo.spec.js)
+    and [`e2e/map_navigation.spec.js`](../e2e/map_navigation.spec.js) verifying
+    lazy loading and zero external Maps requests.

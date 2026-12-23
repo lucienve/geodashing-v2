@@ -72,3 +72,8 @@ output "http_5xx_responses_alert_policy_name" {
   description = "The resource name of the Apache HTTP 5xx responses alert policy."
   value       = google_monitoring_alert_policy.http_5xx_responses.name
 }
+
+output "maps_api_usage_spike_alert_policy_name" {
+  description = "The resource name of the Maps JavaScript API usage spike warning alert policy."
+  value       = google_monitoring_alert_policy.maps_api_usage_spike.name
+}

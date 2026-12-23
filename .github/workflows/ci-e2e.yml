@@ -15,7 +15,6 @@ on:
       - 'public/api/**'
       - 'e2e/**'
       - 'backend/**/*.php'
-      - 'package.json'
       - 'playwright.config.js'
       - 'schema.sql'
       - '.github/workflows/ci-e2e.yml'
@@ -35,6 +34,10 @@ on:
       - 'schema.sql'
       - '.github/workflows/ci-e2e.yml'
   workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   playwright-tests:

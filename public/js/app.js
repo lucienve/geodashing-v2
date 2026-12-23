@@ -318,6 +318,10 @@ function initRouting() {
     window.currentResolvedRoute = fullHash;
     window.currentTrackedPath = trackedPath || fullHash;
 
+    if (typeof window.ensureMapLoaded === 'function') {
+      window.ensureMapLoaded(fullHash);
+    }
+
     if (typeof window.updateGameContextBanner === 'function') {
       window.updateGameContextBanner();
     }

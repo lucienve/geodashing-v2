@@ -185,6 +185,8 @@ test.describe('SEO, Crawling, and Deep-Link Indexing', () => {
     expect(homeHtml).toContain(
       'https://unpkg.com/@googlemaps/markerclusterer@2.6.2/dist/index.min.js',
     );
+    expect(homeHtml).toContain('data-maps-mode="mock"');
+    expect(homeHtml).not.toContain('maps.googleapis.com/maps/api/js');
 
     const dpRes = await request.get('/?dashpoint=GD000-AAAA');
     expect(dpRes.status()).toBe(200);
@@ -266,5 +268,41 @@ test.describe('SEO, Crawling, and Deep-Link Indexing', () => {
 
     await page.click('#btn-deny-cookies');
     await expect(banner).toHaveCount(0);
+  });
+
+  test('non-map routes defer map loading and make zero external Maps API requests', async ({
+    page,
+  }) => {
+    const externalMapsRequests = [];
+    page.on('request', (req) => {
+      const url = req.url();
+      if (
+        url.includes('maps.googleapis.com') ||
+        url.includes('unpkg.com/@googlemaps/markerclusterer')
+      ) {
+        externalMapsRequests.push(url);
+      }
+    });
+
+    await page.goto('/#about');
+    await expect(page.locator('#view-about')).toBeVisible();
+    await expect(page.locator('script[src*="mock-maps.js"]')).toHaveCount(0);
+    expect(
+      await page.evaluate(() => window.__geodashingMap === undefined),
+    ).toBe(true);
+
+    await page.goto('/?summary=1');
+    await expect(page.locator('#summary-modal-overlay')).toBeVisible();
+    await expect(page.locator('script[src*="mock-maps.js"]')).toHaveCount(0);
+    expect(
+      await page.evaluate(() => window.__geodashingMap === undefined),
+    ).toBe(true);
+
+    await page.goto('/#home');
+    await page.waitForFunction(() => window.__geodashingMap !== undefined, {
+      timeout: 10000,
+    });
+    await expect(page.locator('script[src*="mock-maps.js"]')).toHaveCount(1);
+    expect(externalMapsRequests).toEqual([]);
   });
 });

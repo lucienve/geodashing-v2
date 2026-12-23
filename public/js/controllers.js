@@ -3517,7 +3517,7 @@ document.addEventListener('routeLoaded', (e) => {
     };
     enforceExportAuth();
 
-    const populateBoundsFromMap = () => {
+    const populateBoundsFromMap = (showUnavailableMessage = false) => {
       if (typeof map !== 'undefined' && map && map.getBounds()) {
         const bounds = map.getBounds();
         const ne = bounds.getNorthEast();
@@ -3532,7 +3532,13 @@ document.addEventListener('routeLoaded', (e) => {
         if (sInput) sInput.value = sw.lat().toFixed(5);
         if (eInput) eInput.value = ne.lng().toFixed(5);
         if (wInput) wInput.value = sw.lng().toFixed(5);
+        return true;
       }
+      if (showUnavailableMessage && searchFeedback) {
+        searchFeedback.innerHTML =
+          '<div class="alert alert-info">Open the map view first to load the visible area, or enter coordinates manually.</div>';
+      }
+      return false;
     };
 
     // Automatically pre-fill the fields with the current visible map area
@@ -3543,7 +3549,7 @@ document.addEventListener('routeLoaded', (e) => {
 
     if (btnGrabBounds) {
       btnGrabBounds.addEventListener('click', () => {
-        populateBoundsFromMap();
+        populateBoundsFromMap(true);
       });
     }
 

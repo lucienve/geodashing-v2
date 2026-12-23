@@ -301,8 +301,6 @@ resource "google_apikeys_key" "ui_api_key" {
     browser_key_restrictions {
       allowed_referrers = [
         "*geodashing.org/*",
-        "*127.0.0.1/*",
-        "*localhost/*",
       ]
     }
   }
@@ -553,5 +551,64 @@ resource "google_monitoring_alert_policy" "http_5xx_responses" {
   depends_on = [
     google_project_service.monitoring,
     google_logging_project_sink.geodashing_bucket,
+  ]
+}
+
+resource "google_monitoring_alert_policy" "maps_api_usage_spike" {
+  project      = var.project_id
+  display_name = "Geodashing Maps API Usage Spike"
+  combiner     = "OR"
+  severity     = "WARNING"
+  enabled      = true
+
+  conditions {
+    display_name = "Maps JavaScript API HTTP 200 loads above 200 per hour"
+
+    condition_threshold {
+      filter = trimspace(<<-EOT
+        metric.type = "serviceruntime.googleapis.com/api/request_count"
+        AND resource.type = "consumed_api"
+        AND resource.label.service = "maps-backend.googleapis.com"
+        AND metric.label.response_code = "200"
+      EOT
+      )
+
+      duration        = "0s"
+      comparison      = "COMPARISON_GT"
+      threshold_value = 200
+
+      aggregations {
+        alignment_period     = "3600s"
+        per_series_aligner   = "ALIGN_SUM"
+        cross_series_reducer = "REDUCE_SUM"
+      }
+
+      trigger {
+        count = 1
+      }
+    }
+  }
+
+  alert_strategy {
+    auto_close           = "43200s"
+    notification_prompts = ["OPENED"]
+  }
+
+  notification_channels = [
+    google_monitoring_notification_channel.admin_email.name,
+  ]
+
+  documentation {
+    mime_type = "text/markdown"
+    content = trimspace(<<-EOT
+      Maps JavaScript API (`maps-backend.googleapis.com`) exceeded 200 successful Dynamic Maps loads within a 1-hour window.
+
+      Normal production traffic averages ~11 loads/day. Inspect Cloud Monitoring (`serviceruntime.googleapis.com/api/request_count`) and Apache access logs (`geodashing_access`) to identify unexpected CI/E2E runs, crawler storms, or client reload loops.
+    EOT
+    )
+  }
+
+  depends_on = [
+    google_project_service.monitoring,
   ]
 }

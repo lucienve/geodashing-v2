@@ -13,6 +13,94 @@ let activeCircles = [];
 let activeVisitMarkers = [];
 let dashpointsAbortController = null;
 let visitsAbortController = null;
+let mapLoadState = 'idle'; // 'idle' | 'loading' | 'loaded'
+
+const MAP_VISIBLE_ROUTES = new Set(['', '#home', '#dashpoint']);
+const CRAWLER_UA_PATTERN =
+  /googlebot|googleother|google-inspectiontool|bingbot|bingpreview|slurp|duckduckbot|baiduspider|yandexbot|applebot|claudebot|anthropic-ai|gptbot|oai-searchbot|perplexitybot|bytespider|ahrefsbot|semrushbot|facebookexternalhit|meta-externalagent|twitterbot|linkedinbot|slackbot|discordbot/i;
+
+/**
+ * Lazy-loads the Google Maps JS API (or testing stub) on map-visible routes.
+ * @param {string} [route] Resolved SPA route hash (with or without query string).
+ */
+window.ensureMapLoaded = function (route) {
+  const rawRoute =
+    route !== undefined
+      ? route
+      : window.currentResolvedRoute || window.location.hash || '';
+  const baseRoute = String(rawRoute).split('?')[0];
+
+  if (mapLoadState !== 'idle' || !MAP_VISIBLE_ROUTES.has(baseRoute)) {
+    return;
+  }
+
+  const mapEl = document.getElementById('map');
+  if (!mapEl) {
+    return;
+  }
+
+  const mode = mapEl.dataset.mapsMode || 'live';
+  const mapsSrc = mapEl.dataset.mapsSrc || '';
+  const clustererSrc = mapEl.dataset.markerclustererSrc || '';
+
+  if (mode === 'live' && CRAWLER_UA_PATTERN.test(navigator.userAgent || '')) {
+    return;
+  }
+
+  mapLoadState = 'loading';
+
+  if (mode === 'mock') {
+    const mockScript = document.createElement('script');
+    mockScript.src = 'js/mock-maps.js';
+    mockScript.onerror = () => {
+      mockScript.remove();
+      mapLoadState = 'idle';
+    };
+    document.body.appendChild(mockScript);
+    return;
+  }
+
+  if (!mapsSrc) {
+    mapLoadState = 'idle';
+    return;
+  }
+
+  let mapsRequested = false;
+
+  /**
+   * Injects the live Google Maps JS API script once.
+   */
+  const loadLiveMapsScript = () => {
+    if (mapsRequested) return;
+    mapsRequested = true;
+    const mapsScript = document.createElement('script');
+    mapsScript.async = true;
+    mapsScript.src = mapsSrc;
+    mapsScript.onerror = () => {
+      mapsScript.remove();
+      mapLoadState = 'idle';
+    };
+    document.body.appendChild(mapsScript);
+  };
+
+  if (clustererSrc && typeof markerClusterer === 'undefined') {
+    const clustererScript = document.createElement('script');
+    clustererScript.src = clustererSrc;
+    const fallbackTimer = setTimeout(loadLiveMapsScript, 2000);
+    clustererScript.onload = () => {
+      clearTimeout(fallbackTimer);
+      loadLiveMapsScript();
+    };
+    clustererScript.onerror = () => {
+      clearTimeout(fallbackTimer);
+      clustererScript.remove();
+      loadLiveMapsScript();
+    };
+    document.body.appendChild(clustererScript);
+  } else {
+    loadLiveMapsScript();
+  }
+};
 
 // Custom Algorithm for mapping Visited State priorities to Grouped Containers
 const customClusterRenderer = {
@@ -77,6 +165,11 @@ const customClusterRenderer = {
  * Triggered directly by the Google Maps script callback parameter in index.php.
  */
 window.initMap = function () {
+  if (map) {
+    return;
+  }
+  mapLoadState = 'loaded';
+
   // 1. Instantiate the Canvas directly into the persistent Layer 0 block
   map = new google.maps.Map(document.getElementById('map'), {
     center: { lat: 43.0606, lng: -88.1065 }, // Brookfield, Wisconsin Default
@@ -714,7 +807,13 @@ function plotVectors(pointsArray) {
   if (appClusterer) {
     appClusterer.clearMarkers();
   } else {
-    activeMarkers.forEach((m) => m.setMap(null));
+    activeMarkers.forEach((m) => {
+      if (typeof m.setMap === 'function') {
+        m.setMap(null);
+      } else {
+        m.map = null;
+      }
+    });
   }
   activeMarkers = [];
 
@@ -798,14 +897,23 @@ function plotVectors(pointsArray) {
     activeCircles.push(circle);
   });
 
-  if (!appClusterer) {
-    appClusterer = new markerClusterer.MarkerClusterer({
-      map: map,
-      markers: activeMarkers,
-      renderer: customClusterRenderer,
-    });
+  if (
+    typeof markerClusterer !== 'undefined' &&
+    markerClusterer.MarkerClusterer
+  ) {
+    if (!appClusterer) {
+      appClusterer = new markerClusterer.MarkerClusterer({
+        map: map,
+        markers: activeMarkers,
+        renderer: customClusterRenderer,
+      });
+    } else {
+      appClusterer.addMarkers(activeMarkers);
+    }
   } else {
-    appClusterer.addMarkers(activeMarkers);
+    activeMarkers.forEach((m) => {
+      m.map = map;
+    });
   }
 
   // If we already have the user's position, run the proximity radar immediately

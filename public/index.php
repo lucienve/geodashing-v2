@@ -18,6 +18,7 @@ if (SeoMetaService::requiresDatabase($_GET)) {
 }
 
 $seoMeta = (new SeoMetaService($seoDb))->resolve($_GET);
+$isTesting = (getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? '')) === 'testing';
 $esc = static fn(string $value): string => htmlspecialchars(
     $value,
     ENT_QUOTES | ENT_SUBSTITUTE,
@@ -62,7 +63,10 @@ $esc = static fn(string $value): string => htmlspecialchars(
          This map stays cached in memory
          as the player navigates through the site. -->
     <div id="map-wrapper">
-        <div id="map"></div>
+        <div id="map"
+            data-maps-mode="<?= $isTesting ? 'mock' : 'live' ?>"
+            data-markerclusterer-src="https://unpkg.com/@googlemaps/markerclusterer@2.6.2/dist/index.min.js"<?php if (!$isTesting) : ?>
+            data-maps-src="https://maps.googleapis.com/maps/api/js?key=AIzaSyBDJBkvgGtuwxwadQc4-T13K5Ifg_HcFDg&amp;callback=initMap&amp;loading=async&amp;libraries=marker"<?php endif; ?>></div>
     </div>
 
     <!-- Layer 1: The Glassmorphism UI Shell overlaying the Map completely -->
@@ -165,14 +169,6 @@ $esc = static fn(string $value): string => htmlspecialchars(
     <script src="js/controllers.js"></script>
     <script src="js/app.js"></script>
     <script src="js/map.js"></script>
-
-    <!-- Google Marker Clusterer -->
-    <script src="https://unpkg.com/@googlemaps/markerclusterer@2.6.2/dist/index.min.js"></script>
-
-    <!-- Google Maps JS API -->
-    <script
-        async
-        src="https://maps.googleapis.com/maps/api/js?key=AIzaSyBDJBkvgGtuwxwadQc4-T13K5Ifg_HcFDg&callback=initMap&loading=async&libraries=marker"></script>
 </body>
 
 </html>
