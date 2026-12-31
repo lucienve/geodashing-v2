@@ -25,6 +25,8 @@ Ensure all code and syntax is explicitly compatible with the following versions:
 
 - **PHP:** `8.5`
 - **MySQL:** `8.4`
+- **Node.js:** `26` (Pinned via `.nvmrc`; used for frontend tooling, linting,
+  type-checking, and Playwright E2E tests).
 - **Python:** `3.15` (Pinned via `.python-version`). `uv` (Astral) MUST be used
   to manage Python 3.15 runtimes, `pyproject.toml` dependencies, and the `.venv`
   virtual environment via `uv sync`. Note: when fetching the installer via curl,
@@ -68,10 +70,9 @@ Ensure all code and syntax is explicitly compatible with the following versions:
   dependencies unless explicitly approved by the user.
 - **Automated Layout Testing:** After every substantial UI or structural change,
   you must automatically run the Playwright E2E suite to verify that the layouts
-  correctly constrain to mathematical device viewports without overflowing.
-  Because of the environment path config, `npx` requires `node` to be actively
-  mapped in the shell path. **Always run:**
-  `export PATH="$HOME/.config/nvm/versions/node/v24.16.0/bin:$PATH"` followed by
+  correctly constrain to mathematical device viewports without overflowing. If
+  `node`/`npx` is not already on `$PATH`, activate the version pinned in
+  `.nvmrc` via `source "$HOME/.nvm/nvm.sh" && nvm use` before running
   `npx playwright test --reporter=list`. Do not let Playwright hang or
   automatically open web browsers to serve results; ensure background runs exit
   cleanly.

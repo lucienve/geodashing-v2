@@ -13,9 +13,9 @@ geographic games where they are tasked with reaching randomly generated
   - **Frontend**: Vanilla JS (ES6+), Semantic HTML5, Vanilla CSS3. **No Heavy
     Frameworks** (React/Vue/etc. are strictly prohibited). Logic is decoupled
     into separate files (`analytics.js`, `api.js`, `visibility-manager.js`,
-    `draft-storage.js`, `controllers.js`, `app.js`, `map.js`). Node.js
-    **24.18.0** is pinned via `.nvmrc` for local tooling, linting, and E2E
-    testing.
+    `draft-storage.js`, `controllers.js`, `app.js`, `map.js`). Node.js **26** is
+    pinned via `.nvmrc` (shared with CI via `node-version-file`) for local
+    tooling, linting, and E2E testing.
   - **Backend**: Primary API layer written in **PHP 8.5** (`public/api`)
     supplemented with **Python 3.15** (pinned via `.python-version`) for
     server-side scripts / game generation algorithms (`generate_game.py`). `uv`
@@ -3418,3 +3418,18 @@ geographic games where they are tasked with reaching randomly generated
   [`.pre-commit-config.yaml`](../.pre-commit-config.yaml) so CI automatically
   checks Maps API drift via
   [`.github/workflows/ci-verification.yml`](../.github/workflows/ci-verification.yml).
+
+### 121. Node.js 26 Active LTS Migration
+
+- Updated [`.nvmrc`](../.nvmrc) from a fixed patch (`24.18.0`) to the major line
+  `26` (Active LTS) and updated `engines.node` in
+  [`package.json`](../package.json) and
+  [`package-lock.json`](../package-lock.json) to `>=26.0.0`.
+- Configured
+  [`.github/workflows/ci-verification.yml`](../.github/workflows/ci-verification.yml)
+  and [`.github/workflows/ci-e2e.yml`](../.github/workflows/ci-e2e.yml) to
+  consume `.nvmrc` via `node-version-file: '.nvmrc'` as a single source of
+  truth, and added `.nvmrc` to the PR trigger paths in `ci-e2e.yml`.
+- Updated [`README.md`](../README.md) and
+  [`.agents/rules/geodashing_rules.md`](../.agents/rules/geodashing_rules.md) to
+  document Node.js 26 and remove hardcoded `nvm` patch paths.

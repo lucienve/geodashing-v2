@@ -30,6 +30,7 @@ on:
       - 'e2e/**'
       - 'backend/**/*.php'
       - 'package.json'
+      - '.nvmrc'
       - 'playwright.config.js'
       - 'schema.sql'
       - '.github/workflows/ci-e2e.yml'
@@ -59,7 +60,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version-file: '.nvmrc'
           cache: 'npm'
 
       - name: Install PHP Dependencies

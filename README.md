@@ -60,7 +60,8 @@ your GPS receiver or smartphone, find a dashpoint near you, and join the game.
 
 Geodashing V2 uses PHP 8.5 (`public/api/`, `backend/services/`), Python 3.15
 managed with `uv` (`backend/scripts/`), MySQL 8.4 (`schema.sql`), and Vanilla
-ES6+ JavaScript, HTML5, and CSS3 (`public/`) tested under Node.js 24.
+ES6+ JavaScript, HTML5, and CSS3 (`public/`) tested under Node.js 26 (pinned via
+`.nvmrc`).
 
 ```bash
 # Install dependencies
